@@ -63,6 +63,24 @@ def predict_time(v_dot: float, dist_m: float) -> float:
     return (lo + hi) / 2
 
 
+def projected(v_dot: float, weeks: int) -> tuple[float, float]:
+    """Realistic race-day VDOT range after following a plan for `weeks` weeks (race week adds nothing)."""
+    train = max(weeks - 1, 0)
+    scale = 1.0 if v_dot < 40 else 0.75 if v_dot < 50 else 0.5
+    return v_dot + min(4.0, train / 6 * scale), v_dot + min(5.0, train / 4 * scale)
+
+
+def round_time(sec: float, dist_m: float) -> float:
+    step = 5.0 if dist_m <= 5000 else 15.0 if dist_m <= 10000 else 30.0 if dist_m <= 21100 else 60.0
+    return math.floor(sec / step + 0.5) * step
+
+
+def race_target(v_dot: float, weeks: int, dist_m: float) -> float:
+    """Race-day target time (s): the middle of `projected` for the whole plan. Only race day is paced to it."""
+    lo, hi = projected(v_dot, weeks)
+    return round_time(predict_time((lo + hi) / 2, dist_m), dist_m)
+
+
 def pace_at_fraction(v_dot: float, frac: float) -> float:
     """Pace (s/km) at a fraction of VO2max."""
     return 60000.0 / velocity_for_vo2(v_dot * frac)
@@ -77,7 +95,7 @@ class Paces:
     threshold: float
     interval: float
     rep: float
-    goal: float = 0.0              # goal-race pace at current fitness, s/km
+    goal: float = 0.0              # race-day target pace (set by build_plan), s/km
 
     @classmethod
     def from_vdot(cls, v: float) -> "Paces":
@@ -424,6 +442,9 @@ def build_plan(paces: Paces, goal: str, start: date, race_day: date,
     build_weeks = n_weeks - taper_n
     if build_weeks < 3:
         raise SystemExit(f"Need at least {taper_n + 3} weeks to race day; got {n_weeks}.")
+    # training paces are today's fitness; race pace aims at the time the plan should bring
+    race_sec = race_target(paces.vdot, n_weeks, DISTANCES[goal])
+    paces.goal = race_sec / (DISTANCES[goal] / 1000)
 
     peak = peak_km or peak_default * n_days / 5
     peak = max(peak, current_km)
@@ -482,7 +503,7 @@ def build_plan(paces: Paces, goal: str, start: date, race_day: date,
                            [Step("warmup", secs=10 * 60, zone="E"),
                             Step("rest"),               # wait for the start: lap button
                             Step("interval", metres=dist, zone="G")])
-            race.note = f"Predicted {fmt_time(predict_time(paces.vdot, dist))}"
+            race.note = f"Target {fmt_time(race_sec)}"
             sessions.append(race)
             # 2 days before race at most an easy shakeout
             sessions = [s for s in sessions
@@ -709,7 +730,7 @@ def main(argv=None) -> None:
         wr.writerow(["zone", "fast_per_km", "slow_per_km", "use"])
         uses = {"E": "easy & long runs", "M": "marathon pace", "HM": "half-marathon pace",
                 "T": "threshold / tempo", "I": "VO2max intervals", "R": "repetitions / strides"}
-        uses["G"] = f"{a.goal} race pace"
+        uses["G"] = f"{a.goal} race-day target pace"
         for z in ["E", "M", "HM", "T", "I", "R", "G"]:
             f, s = paces.zone(z)
             wr.writerow([z, fmt_pace(f), fmt_pace(s), uses[z]])

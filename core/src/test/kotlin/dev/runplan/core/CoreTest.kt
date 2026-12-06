@@ -748,6 +748,26 @@ class CoreTest {
 
     // ---- race day and the next plan ---------------------------------------------------------
 
+    @Test fun raceDayAimsAtTheTimeThePlanShouldBring() {
+        // same as: runplan.py --recent 5k=28:32 --goal 10k --start 2026-11-16 --race-date 2027-02-14 --days tue,thu,sat,sun --current-km 22
+        val next = Profile(
+            Distance.K5, 28 * 60 + 32.0, Goal.K10, day("2026-11-16"), day("2027-02-14"),
+            listOf(1, 3, 5, 6), 22.0,
+        )
+        val plan = PlanBuilder.build(next)
+        val race = plan.workouts.single { it.type == SessionType.RACE }
+        assertEquals(55 * 60 + 45.0, plan.raceTargetSec, 0.01)
+        assertEquals("Target 55:45", race.note)
+        // quicker than today's fitness, but training paces stay at today's fitness
+        assertTrue(plan.raceTargetSec < Vdot.predictTime(next.paces.vdot, 10000.0) - 120)
+        assertEquals(next.paces.copy(goal = plan.paces.goal), plan.paces)
+        val step = RunStep.flatten(race, plan.paces).last()
+        assertEquals(plan.raceTargetSec / 10, step.typical, 0.5)
+        // fixed for the whole plan, and the same after easy recovery weeks
+        val rec = PlanBuilder.build(next.copy(startEpochDay = day("2026-11-02"), recoveryWeeks = 2))
+        assertEquals(plan.raceTargetSec, rec.raceTargetSec, 0.01)
+    }
+
     @Test fun recoveryWeeksComeBeforeTheNextPlan() {
         // same as: runplan.py --recent 5k=28:33 --goal 10k --start 2026-11-08 --race-date 2027-02-14 --days tue,thu,sat,sun --current-km 22 --recovery-weeks 2
         val next = Profile(

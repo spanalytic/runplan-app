@@ -355,7 +355,7 @@ private fun Fitness(runs: List<RunRecord>, plan: Plan?, today: Long) {
     if (early) {
         planScore?.let { Text(Fmt.duration(predicted(it)), style = MaterialTheme.typography.displayMedium) }
         Text(
-            (if (planScore != null) "Your plan's paces are set for this $goalName time. " else "") +
+            (if (planScore != null) "Your plan's training paces are set for this $goalName time, and race day aims for ${Fmt.duration(plan!!.raceTargetSec)}. " else "") +
                 "After 6 weeks of runs, your predicted time from your own runs shows here.",
             style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
         )

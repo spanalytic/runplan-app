@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.runplan.app.ui.components.rememberToday
 import dev.runplan.app.RunPlanApp
 import dev.runplan.app.data.BugReport
 import dev.runplan.app.data.Updater
@@ -77,22 +76,14 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
             Section("Your paces")
             val goalM = profile.goal.distance.metres
             val goalName = profile.goal.label.let { if (it.endsWith("K")) it else it.lowercase() }
-            val today = rememberToday()
-            val weeksLeft = ((profile.raceEpochDay - today) / 7).toInt()
-            val (lo, hi) = Vdot.projected(p.vdot, weeksLeft)
             Text(
                 buildString {
                     append("Set from your ${profile.recentDistance.label} in ${Fmt.duration(profile.recentSec)}, so they match your fitness today.")
                     if (profile.recentDistance.metres != goalM) {
                         append(" That's about ${Fmt.duration(Vdot.roundTime(Vdot.predictTime(p.vdot, goalM), goalM))} for a $goalName now.")
                     }
-                    if (weeksLeft >= 2) {
-                        append(" Follow the plan and a realistic race-day target is ")
-                        append(Fmt.duration(Vdot.roundTime(Vdot.predictTime(hi, goalM), goalM)))
-                        append(" to ")
-                        append(Fmt.duration(Vdot.roundTime(Vdot.predictTime(lo, goalM), goalM)))
-                        append(". Your paces move up when you log a faster race or time trial.")
-                    }
+                    plan?.let { append(" Follow the plan and a realistic race-day target is ${Fmt.duration(it.raceTargetSec)}, so race pace is set for that.") }
+                    append(" Your paces move up when you log a faster race or time trial.")
                 },
                 style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
             )

@@ -63,6 +63,17 @@ object Vdot {
         return (vdot + minOf(4.0, train / 6 * scale)) to (vdot + minOf(5.0, train / 4 * scale))
     }
 
+    /**
+     * The race-day target for a plan [weeks] long: the middle of [projected] at the plan's start,
+     * as a race time in seconds for [distM], rounded like [roundTime]. Fixed for the whole plan,
+     * so it doesn't shrink as race day gets closer. Only race day is paced to it; training paces
+     * stay at current fitness.
+     */
+    fun raceTarget(vdot: Double, weeks: Int, distM: Double): Double {
+        val (lo, hi) = projected(vdot, weeks)
+        return roundTime(predictTime((lo + hi) / 2, distM), distM)
+    }
+
     /** Race time rounded to a sensible precision for the distance (5 s for 5K up to 1 min for a marathon). */
     fun roundTime(sec: Double, distM: Double): Double {
         val step = when { distM <= 5000 -> 5.0; distM <= 10000 -> 15.0; distM <= 21100 -> 30.0; else -> 60.0 }
@@ -84,7 +95,7 @@ enum class Zone(val code: String, val label: String, val word: String, val use: 
     T("T", "Tempo", "tempo", "Comfortably hard: a pace you could hold for about an hour"),
     I("I", "Hard", "hard", "Hard reps of 3 to 5 minutes"),
     R("R", "Fast", "fast", "Short, fast reps and strides, relaxed form"),
-    G("G", "Race pace", "race pace", "Your goal race pace at current fitness"),
+    G("G", "Race pace", "race pace", "Your race-day target pace"),
 }
 
 /** Pace bands in seconds per km. For every zone, `fast < slow`. */
@@ -120,6 +131,9 @@ data class Paces(
      * counts as easy, so you're only told to ease off when you're well past easy effort.
      */
     val easyCap: Double get() = marathon
+
+    /** These paces with race pace set for a race of [distM] in [sec] seconds. */
+    fun withRaceTime(distM: Double, sec: Double): Paces = copy(goal = sec / (distM / 1000.0))
 
     /** What the run coaches against. Same as [band], except Easy is "[easyCap] or slower" (slow = +Inf). */
     fun target(z: Zone): Pair<Double, Double> = if (z == Zone.E) easyCap to Double.POSITIVE_INFINITY else band(z)

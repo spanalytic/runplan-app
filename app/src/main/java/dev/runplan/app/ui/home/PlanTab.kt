@@ -120,12 +120,9 @@ fun PlanTab(
                     },
                     style = MaterialTheme.typography.titleSmall, color = Palette.Slate,
                 )
-                if (weeksLeft >= 2 && !p.profile.beginner) {
-                    val goalM = p.profile.goal.distance.metres
-                    val (lo, hi) = Vdot.projected(p.paces.vdot, weeksLeft.toInt())
+                if (!finished && !p.profile.beginner) {
                     Text(
-                        "Race-day target: ${Fmt.duration(Vdot.roundTime(Vdot.predictTime(hi, goalM), goalM))} to " +
-                            Fmt.duration(Vdot.roundTime(Vdot.predictTime(lo, goalM), goalM)),
+                        "Race-day target: ${Fmt.duration(p.raceTargetSec)}",
                         style = MaterialTheme.typography.titleSmall, color = Palette.Slate,
                     )
                 }

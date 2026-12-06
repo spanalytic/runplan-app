@@ -169,6 +169,8 @@ data class Plan(
     val workouts: List<Workout>,
     val weeks: Int,
 ) {
+    /** Race-day target time in seconds: race pace over the goal distance (the plan sets it, see [Vdot.raceTarget]). */
+    val raceTargetSec: Double get() = paces.goal * profile.goal.distance.metres / 1000.0
     fun byWeek(): Map<Int, List<Workout>> = workouts.groupBy { it.week }
     fun on(epochDay: Long): Workout? = workouts.firstOrNull { it.epochDay == epochDay }
     fun find(id: String): Workout? = workouts.firstOrNull { it.id == id }

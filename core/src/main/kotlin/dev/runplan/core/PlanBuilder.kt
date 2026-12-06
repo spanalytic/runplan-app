@@ -162,7 +162,6 @@ object PlanBuilder {
         if (profile.recoveryWeeks > 0) return Recovery.build(profile)
         if (profile.beginner) return StartRunning.build(profile)
         val goal = profile.goal
-        val paces = profile.paces
         val days = profile.days.distinct().sorted()
         if (days.size !in 3..6) throw PlanException("Pick 3 to 6 run days.")
         val start = profile.startEpochDay
@@ -172,6 +171,10 @@ object PlanBuilder {
         val taperN = goal.taper.size
         val buildWeeks = nWeeks - taperN
         if (race < start || buildWeeks < 3) throw PlanException("A ${goal.label} plan needs at least ${goal.minWeeks} weeks.")
+        // training paces are today's fitness; race pace aims at the time the plan should bring
+        val now = profile.paces
+        val raceSec = Vdot.raceTarget(now.vdot, nWeeks, goal.distance.metres)
+        val paces = now.withRaceTime(goal.distance.metres, raceSec)
 
         val roles = roles(days)
         val peak = max(profile.peakKm ?: (goal.peakKmAt5Days * days.size / 5.0), profile.currentKm)
@@ -221,7 +224,7 @@ object PlanBuilder {
                         Single(Step(StepKind.READY)),
                         Single(s(StepKind.INTERVAL, metres = goal.distance.metres, zone = Zone.G)),
                     ),
-                    note = "Predicted ${Fmt.duration(Vdot.predictTime(paces.vdot, goal.distance.metres))}",
+                    note = "Target ${Fmt.duration(raceSec)}",
                 )
                 sessions += raceW
                 sessions = ArrayList(sessions.filter { !((race - it.epochDay) in 1..2 && it.type != SessionType.EASY) })
