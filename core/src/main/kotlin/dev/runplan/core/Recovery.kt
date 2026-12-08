@@ -29,6 +29,17 @@ object Recovery {
      */
     fun nextPlanStart(today: Long, weeks: Int): Long = if (weeks > 0) today else PlanBuilder.mondayOf(today) + 7
 
+    /**
+     * Start day for "Start right away": today, unless today already had a session or a run
+     * ([lastBusy] is the latest such day up to today), then tomorrow. The plan's first week is
+     * just the rest of this week, so the first run is on the next of the runner's days.
+     */
+    fun startNow(today: Long, lastBusy: Long?): Long = if (lastBusy != null && lastBusy >= today) today + 1 else today
+
+    /** The first of the runner's [days] (0 = Monday) on or after [start]. */
+    fun firstRunDay(start: Long, days: List<Int>): Long? =
+        (start until start + 7).firstOrNull { PlanBuilder.weekday(it) in days }
+
     private fun r5(x: Double): Double = max(0.5, Math.rint(x * 2) / 2)
 
     fun build(profile: Profile): Plan {

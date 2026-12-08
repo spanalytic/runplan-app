@@ -815,6 +815,23 @@ class CoreTest {
         val now = PlanBuilder.build(next.copy(startEpochDay = Recovery.nextPlanStart(day("2026-11-08"), 0), recoveryWeeks = 0))
         assertEquals("2026-11-10", now.workouts.first().date.toString())
         assertEquals(1, now.workouts.first().week)
+        // or straight away: finished Sunday 6 Dec, set up on Monday, runs Tue/Wed/Fri/Sun
+        val tws = listOf(1, 2, 4, 6)
+        assertEquals(day("2026-12-07"), Recovery.startNow(day("2026-12-07"), day("2026-12-06")))
+        assertEquals(day("2026-12-07"), Recovery.startNow(day("2026-12-07"), null))
+        // never on a day that already had a session or a run
+        assertEquals(day("2026-12-07"), Recovery.startNow(day("2026-12-06"), day("2026-12-06")))
+        assertEquals(day("2026-12-08"), Recovery.firstRunDay(day("2026-12-07"), tws))
+        assertEquals(day("2026-12-07"), Recovery.firstRunDay(day("2026-12-07"), listOf(0, 3, 5)))
+        val soon = PlanBuilder.build(
+            next.copy(days = tws, startEpochDay = day("2026-12-07"), raceEpochDay = day("2027-03-07"), recoveryWeeks = 0),
+        )
+        // week 1 is the rest of this week, from Tuesday; week 2 starts on Monday
+        assertEquals(
+            listOf("2026-12-08", "2026-12-09", "2026-12-11", "2026-12-13"),
+            soon.workouts.filter { it.week == 1 }.map { it.date.toString() },
+        )
+        assertEquals("2026-12-15", soon.workouts.first { it.week == 2 }.date.toString())
         // too close to race day for the plan after the recovery weeks
         assertFailsWith<PlanException> { PlanBuilder.build(next.copy(raceEpochDay = day("2026-12-13"))) }
     }

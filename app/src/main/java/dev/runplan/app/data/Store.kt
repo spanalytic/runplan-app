@@ -242,7 +242,11 @@ class Store(context: Context) {
             // a beginner plan's fitness is a placeholder: ask for a real one
             recentSec = raceSec ?: if (p.beginner) 0.0 else p.recentSec,
             level = if (p.beginner) Level.INTERMEDIATE else p.level,
-            startEpochDay = today,
+            // "Start right away" starts here: today, or tomorrow if today already had a session or run
+            startEpochDay = Recovery.startNow(
+                today,
+                ((plan?.workouts?.map { it.epochDay } ?: emptyList()) + st.runs.map { it.epochDay }).filter { it <= today }.maxOrNull(),
+            ),
             raceEpochDay = if (p.raceEpochDay > today + 28) p.raceEpochDay else today + 7 * 12,
             currentKm = (weekKm ?: p.currentKm).let { Math.round(it).toDouble() }.coerceIn(5.0, 100.0),
             peakKm = null,

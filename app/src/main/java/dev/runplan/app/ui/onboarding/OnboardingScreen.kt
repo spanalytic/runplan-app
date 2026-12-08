@@ -78,6 +78,8 @@ private val RACE_PAGES = Page.entries.toList() - Page.RECOVER
 private val NEXT_PAGES = Page.entries.toList()
 private val BEGINNER_PAGES = listOf(Page.LEVEL, Page.DAYS)
 private const val DAY_MS = 86_400_000L
+/** Recovery choice for a plan that starts on the next run day, with no easy weeks. */
+private const val START_NOW = -1
 private val DAY_LETTERS = listOf("M", "T", "W", "T", "F", "S", "S")
 private val INPUT_DISTANCES = listOf(Distance.MILE, Distance.K3, Distance.K5, Distance.K10, Distance.HALF, Distance.MARATHON)
 
@@ -104,14 +106,16 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
     var race by rememberSaveable { mutableStateOf(known?.raceEpochDay ?: (today + 7 * 12)) }
     var days by rememberSaveable { mutableStateOf(source?.days ?: listOf(1, 2, 4, 6)) }
     // easy weeks before the plan proper: offered when a plan follows another one
+    // (START_NOW: no easy weeks, and the first session is on the next run day, not next Monday)
     var recovery by rememberSaveable { mutableIntStateOf(source?.recoveryWeeks ?: 0) }
     val askRecovery = !beginner && (template != null || (existing?.recoveryWeeks ?: 0) > 0)
-    val recoveryWeeks = if (askRecovery) recovery else 0
+    val recoveryWeeks = if (askRecovery) recovery.coerceAtLeast(0) else 0
     var km by rememberSaveable { mutableFloatStateOf(known?.currentKm?.toFloat() ?: 25f) }
     // switching plan type starts afresh from today; a plan after a finished one starts next Monday
-    // unless it begins with recovery weeks
+    // unless it begins with recovery weeks or they chose to start right away
     val start = existing?.takeIf { it.beginner == beginner }?.startEpochDay?.let { if (beginner) it else it.coerceAtMost(race) }
-        ?: if (template != null) Recovery.nextPlanStart(today, recoveryWeeks) else today
+        ?: if (template != null && askRecovery && recovery == START_NOW) template.startEpochDay
+        else if (template != null) Recovery.nextPlanStart(today, recoveryWeeks) else today
     val pages = if (beginner) BEGINNER_PAGES else if (askRecovery) NEXT_PAGES else RACE_PAGES
     // the training itself starts after any recovery weeks
     val planStart = if (recoveryWeeks > 0) Recovery.planStart(start, recoveryWeeks) else start
@@ -191,8 +195,10 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
                         "Ease back in first?",
                         "A week or two of short, easy runs lets your legs recover before the next plan builds up again.",
                     )
-                    listOf(
-                        Triple(0, "No easy weeks", "Training starts next Monday"),
+                    val firstRun = template?.let { Recovery.firstRunDay(it.startEpochDay, days) }
+                    listOfNotNull(
+                        firstRun?.let { Triple(START_NOW, "Start right away", "First run on ${dayMonth(it)}") },
+                        Triple(0, if (template != null) "Start next Monday" else "No easy weeks", if (template != null) "No easy weeks" else "Training starts next Monday"),
                         Triple(1, "One easy week", "Good after a 5K or 10K"),
                         Triple(2, "Two easy weeks", "Good after a half or full marathon"),
                     ).forEach { (n, title, help) ->
@@ -210,7 +216,8 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
                     }
                     Spacer(Modifier.height(24.dp))
                     Text(
-                        (if (recovery > 0) "Rest for a couple of days, then easy runs on your usual days. " else "") +
+                        if (recovery == START_NOW && firstRun != null) "The new plan starts this week, on your next run day: ${dayMonth(firstRun)}."
+                        else (if (recovery > 0) "Rest for a couple of days, then easy runs on your usual days. " else "") +
                             "The new plan starts on Monday ${dayMonthYear(planStart)}.",
                         style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
                     )
@@ -408,6 +415,12 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
         }
     }
 }
+
+/** "Tuesday 8 December" */
+private fun dayMonth(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).let {
+        "${it.dayOfWeek.name.lowercase().replaceFirstChar(Char::uppercase)} ${it.dayOfMonth} ${it.month.name.lowercase().replaceFirstChar(Char::uppercase)}"
+    }
 
 private fun dayMonthYear(epochDay: Long): String =
     LocalDate.ofEpochDay(epochDay).let { "${it.dayOfMonth} ${it.month.name.lowercase().replaceFirstChar(Char::uppercase)} ${it.year}" }
