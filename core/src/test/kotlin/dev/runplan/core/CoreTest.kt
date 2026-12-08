@@ -832,6 +832,13 @@ class CoreTest {
             soon.workouts.filter { it.week == 1 }.map { it.date.toString() },
         )
         assertEquals("2026-12-15", soon.workouts.first { it.week == 2 }.date.toString())
+        // a short first week counts as one of the 4 weeks a 5K needs: Tue 8 Dec to Sun 3 Jan works
+        val k5 = next.copy(goal = Goal.K5, days = tws, startEpochDay = day("2026-12-08"), raceEpochDay = day("2027-01-03"), recoveryWeeks = 0)
+        assertEquals(Goal.K5.minWeeks, PlanBuilder.weeksBetween(k5.startEpochDay, k5.raceEpochDay))
+        val short = PlanBuilder.build(k5)
+        assertEquals("2026-12-08", short.workouts.first().date.toString())
+        assertEquals(SessionType.RACE, short.workouts.last().type)
+        assertEquals(4, short.weeks)
         // too close to race day for the plan after the recovery weeks
         assertFailsWith<PlanException> { PlanBuilder.build(next.copy(raceEpochDay = day("2026-12-13"))) }
     }
