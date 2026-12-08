@@ -104,9 +104,12 @@ private fun AppRoot(openRunSignal: Int) {
             val edit = entry.arguments?.getBoolean("edit") ?: false
             val next = !edit && entry.arguments?.getBoolean("next") == true && state.profile != null
             val template = remember(next) { if (next) RunPlanApp.store.nextPlanTemplate(java.time.LocalDate.now().toEpochDay()) else null }
+            // a new plan's weekly distance comes from the last 4 weeks of runs, when there are that many
+            val runKm = remember(edit) { if (edit) null else RunPlanApp.store.recentWeeklyKm(java.time.LocalDate.now().toEpochDay()) }
             OnboardingScreen(
                 existing = if (edit) state.profile else null,
                 template = template,
+                runKm = runKm,
                 onDone = { profile ->
                     if (next) RunPlanApp.store.startNewPlan(profile) else RunPlanApp.store.setProfile(profile)
                     nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }

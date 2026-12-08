@@ -2,6 +2,7 @@ package dev.runplan.app.data
 
 import android.content.Context
 import dev.runplan.core.Analytics
+import dev.runplan.core.RunStat
 import dev.runplan.core.Distance
 import dev.runplan.core.Effort
 import dev.runplan.core.Fmt
@@ -220,6 +221,14 @@ class Store(context: Context) {
     }
 
     /**
+     * Average km a week over the last 4 weeks of saved runs, rounded and kept within what setup
+     * offers (5 to 100), or null with less than 4 weeks of run history.
+     */
+    fun recentWeeklyKm(today: Long): Double? =
+        Analytics.recentWeeklyKm(_state.value.runs.map { RunStat(it.epochDay, it.metres, it.sec) }, today)
+            ?.let { Math.round(it).toDouble().coerceIn(5.0, 100.0) }
+
+    /**
      * The current plan's answers, brought up to date as a starting point for the next plan:
      * fitness from the race just run, weekly distance from the last 4 weeks, and recovery weeks
      * suggested when the plan is finished (two after a half or full marathon, otherwise one).
@@ -235,8 +244,7 @@ class Store(context: Context) {
         }
         val goalM = p.goal.distance.metres
         val raceSec = race?.takeIf { kotlin.math.abs(it.metres - goalM) <= goalM * 0.1 }?.let { it.sec * goalM / it.metres }
-        val recent = st.runs.filter { it.epochDay in today - 27..today }
-        val weekKm = if (recent.isEmpty()) null else recent.sumOf { it.metres } / 1000 / 4
+        val weekKm = recentWeeklyKm(today)
         return p.copy(
             recentDistance = if (raceSec != null) p.goal.distance else p.recentDistance,
             // a beginner plan's fitness is a placeholder: ask for a real one
@@ -248,7 +256,7 @@ class Store(context: Context) {
                 ((plan?.workouts?.map { it.epochDay } ?: emptyList()) + st.runs.map { it.epochDay }).filter { it <= today }.maxOrNull(),
             ),
             raceEpochDay = if (p.raceEpochDay > today + 28) p.raceEpochDay else today + 7 * 12,
-            currentKm = (weekKm ?: p.currentKm).let { Math.round(it).toDouble() }.coerceIn(5.0, 100.0),
+            currentKm = weekKm ?: p.currentKm,
             peakKm = null,
             recoveryWeeks = when {
                 !finished -> 0

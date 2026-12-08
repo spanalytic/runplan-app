@@ -201,6 +201,20 @@ object Analytics {
         }
     }
 
+    /** Weeks of run history needed before setup fills in "How much are you running now?" by itself. */
+    const val HISTORY_WEEKS = 4
+
+    /**
+     * Average km a week over the last [HISTORY_WEEKS] weeks (the 28 days up to [today]), or null
+     * when the first run is less than that long ago: a shorter history would understate a week.
+     */
+    fun recentWeeklyKm(runs: List<RunStat>, today: Long): Double? {
+        val days = HISTORY_WEEKS * 7L
+        val first = runs.filter { it.epochDay <= today }.minOfOrNull { it.epochDay } ?: return null
+        if (first > today - days + 1) return null
+        return runs.filter { it.epochDay in today - days + 1..today }.sumOf { it.metres } / 1000 / HISTORY_WEEKS
+    }
+
     /** The last [count] calendar months ending with the month containing [today], oldest first. */
     fun monthly(runs: List<RunStat>, today: Long, count: Int): List<Period> {
         val first = LocalDate.ofEpochDay(today).withDayOfMonth(1)

@@ -85,7 +85,7 @@ private val INPUT_DISTANCES = listOf(Distance.MILE, Distance.K3, Distance.K5, Di
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: (() -> Unit)?, template: Profile? = null) {
+fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: (() -> Unit)?, template: Profile? = null, runKm: Double? = null) {
     val today = remember { LocalDate.now().toEpochDay() }
     var page by rememberSaveable { mutableIntStateOf(0) }
 
@@ -110,7 +110,8 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
     var recovery by rememberSaveable { mutableIntStateOf(source?.recoveryWeeks ?: 0) }
     val askRecovery = !beginner && (template != null || (existing?.recoveryWeeks ?: 0) > 0)
     val recoveryWeeks = if (askRecovery) recovery.coerceAtLeast(0) else 0
-    var km by rememberSaveable { mutableFloatStateOf(known?.currentKm?.toFloat() ?: 25f) }
+    // a new plan starts from the last 4 weeks of runs when there are that many; an edited plan keeps its answer
+    var km by rememberSaveable { mutableFloatStateOf((existing?.currentKm ?: runKm ?: known?.currentKm)?.toFloat() ?: 25f) }
     // switching plan type starts afresh from today; a plan after a finished one starts next Monday
     // unless it begins with recovery weeks or they chose to start right away
     val start = existing?.takeIf { it.beginner == beginner }?.startEpochDay?.let { if (beginner) it else it.coerceAtMost(race) }
@@ -383,6 +384,9 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
                         Text("km a week", style = MaterialTheme.typography.titleMedium, color = Palette.Slate, modifier = Modifier.padding(bottom = 14.dp))
                     }
                     Slider(value = km, onValueChange = { km = it }, valueRange = 5f..100f, steps = 94)
+                    if (existing == null && runKm != null && km.roundToInt() == runKm.roundToInt()) {
+                        Text("Worked out from your runs over the last 4 weeks. Slide to change it.", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
+                    }
                     val peak = maxOf(goal.peakKmAt5Days * days.size / 5.0, km.toDouble())
                     Spacer(Modifier.height(8.dp))
                     Text("Builds towards about ${peak.roundToInt()} km a week before the taper.", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)

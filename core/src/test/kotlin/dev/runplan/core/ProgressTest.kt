@@ -214,4 +214,17 @@ class ProgressTest {
         assertEquals(60.0, Progress.longestRunStep(bp.workouts[0]))
         assertEquals(1800.0, Progress.longestRunStep(bp.workouts.last()))
     }
+
+    @Test fun recentWeeklyKmNeedsFourWeeksOfRuns() {
+        val today = 1000L
+        fun run(daysAgo: Long, km: Double) = RunStat(today - daysAgo, km * 1000, km * 360)
+        // first run only 3 weeks ago: not enough history
+        assertEquals(null, Analytics.recentWeeklyKm(listOf(run(20, 8.0), run(2, 10.0)), today))
+        assertEquals(null, Analytics.recentWeeklyKm(emptyList(), today))
+        // 4 weeks of history: the last 28 days averaged, older runs and future days left out
+        val runs = listOf(run(60, 50.0), run(27, 8.0), run(15, 12.0), run(3, 10.0), run(0, 10.0), run(-1, 30.0))
+        assertEquals(10.0, Analytics.recentWeeklyKm(runs, today))
+        // a quiet last month still counts as history: 0 km a week
+        assertEquals(0.0, Analytics.recentWeeklyKm(listOf(run(60, 5.0)), today))
+    }
 }
