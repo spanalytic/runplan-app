@@ -25,9 +25,16 @@ data class Amount(val value: Double, val byDistance: Boolean) {
         return Amount(list.minBy { kotlin.math.abs(it - target) }, !byDistance)
     }
 
+    /** As a hard rep: at least [MIN_REP_SECS], or [MIN_REP_METRES] by distance. */
+    fun asRep(): Amount = copy(value = kotlin.math.max(value, if (byDistance) MIN_REP_METRES else MIN_REP_SECS))
+
     fun encode(): String = (if (byDistance) "m" else "t") + value.toLong()
 
     companion object {
+        /** Every hard rep lasts at least 30 s (Thomas, Dec 2026); 200 m takes anyone longer than that. */
+        const val MIN_REP_SECS = 30.0
+        const val MIN_REP_METRES = 200.0
+
         val TIMES: List<Double> = listOf(
             10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 420, 480, 540, 600, 720, 900, 1200,
             1500, 1800, 2100, 2400, 2700, 3000, 3600, 4500, 5400, 6300, 7200, 9000, 10800,
@@ -68,7 +75,7 @@ data class CustomWorkout(
     fun toWorkout(epochDay: Long): Workout {
         val blocks = ArrayList<Block>()
         warmup?.let { blocks += Single(it.step(StepKind.WARMUP, Zone.E)) }
-        val rep = work.step(StepKind.INTERVAL, zone)
+        val rep = work.asRep().step(StepKind.INTERVAL, zone)
         blocks += when {
             reps <= 1 -> Single(rep)
             recovery == null -> Repeat(reps, listOf(rep))
@@ -80,7 +87,7 @@ data class CustomWorkout(
 
     /** "5 × 3 min hard", "5 km tempo", "30 min run". */
     val title: String get() {
-        val amt = Fmt.amount(work.step(StepKind.INTERVAL, null))
+        val amt = Fmt.amount(work.asRep().step(StepKind.INTERVAL, null))
         val what = zone?.word ?: "run"
         return if (reps > 1) "$reps × $amt $what" else "$amt $what"
     }
@@ -112,7 +119,7 @@ data class CustomWorkout(
             return CustomWorkout(
                 warmup = opt("w"),
                 reps = f["r"]?.toIntOrNull()?.coerceIn(1, MAX_REPS) ?: return null,
-                work = work,
+                work = work.asRep(),
                 zone = f["z"]?.let { z -> Zone.entries.firstOrNull { it.code == z } },
                 recovery = opt("c"),
                 cooldown = opt("d"),

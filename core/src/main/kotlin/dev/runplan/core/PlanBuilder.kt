@@ -68,7 +68,7 @@ object PlanBuilder {
     /**
      * Hill session that replaces the week's first quality session, or null. Only when hills are
      * switched on, never in the taper.
-     * - Base: every other week, hill sprints (short, steep, full recovery) in place of strides.
+     * - Base: every other week, 30 s hill sprints (steep, full recovery) in place of strides.
      * - Build: hill repeats in place of intervals, every 4th / 3rd / 2nd week for a flat /
      *   rolling / hilly race.
      * - Peak: hilly races keep hill repeats every 3rd week; others go race-specific.
@@ -76,7 +76,7 @@ object PlanBuilder {
     private fun hillSession(profile: Profile, phase: Phase, t: Double, i: Int, taper: Boolean): Pair<SessionType, List<Block>>? {
         if (!profile.hills || taper) return null
         // 10 min easy, jog to the hill (tap Next at the bottom), then each rep: 10 s countdown,
-        // hard uphill, 10 s rest at the top, jog back down (tap Next at the bottom), cool-down
+        // hard uphill (at least 30 s, like every hard rep), 10 s rest at the top, jog back down (tap Next at the bottom), cool-down
         fun session(type: SessionType, rep: Double, n: Int): Pair<SessionType, List<Block>> = type to listOf(
             Single(s(StepKind.WARMUP, secs = 10 * 60.0, zone = Zone.E)),
             Single(s(StepKind.RECOVERY, hill = true)),
@@ -90,7 +90,7 @@ object PlanBuilder {
         )
         fun repeats(rep: Double, n: Int) = session(SessionType.HILL_REPEATS, rep, n)
         return when (phase) {
-            Phase.BASE -> if (i % 2 != 0) null else session(SessionType.HILL_SPRINTS, 10.0, pyRound(lerp(6.0, 10.0, t)).toInt())
+            Phase.BASE -> if (i % 2 != 0) null else session(SessionType.HILL_SPRINTS, 30.0, pyRound(lerp(6.0, 10.0, t)).toInt())
             Phase.BUILD -> {
                 val every = when (profile.terrain) { Terrain.FLAT -> 4; Terrain.ROLLING -> 3; Terrain.HILLY -> 2 }
                 if (i % every != 0) null else repeats(pyRound(lerp(60.0, 90.0, t) / 15) * 15, pyRound(lerp(6.0, 10.0, t)).toInt())
@@ -239,7 +239,7 @@ object PlanBuilder {
                 if (taper) each = r5(max(4.0, min(each, 6.0)))
                 var km = each
                 var note = ""
-                if ((race - w.epochDay) in 1..2) { km = min(km, 4.0); note = "Shakeout: add 4 x 20s strides" }
+                if ((race - w.epochDay) in 1..2) { km = min(km, 4.0); note = "Shakeout: add 4 x 30s strides" }
                 w.copy(blocks = listOf(Single(s(StepKind.INTERVAL, metres = km * 1000, zone = Zone.E))), note = note)
             }.map { if (isDown) it.copy(note = listOf(it.note, "Cut-back week").filter(String::isNotEmpty).joinToString(". ")) else it }
 

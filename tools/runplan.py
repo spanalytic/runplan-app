@@ -365,7 +365,7 @@ def hill_session(phase: str, t: float, i: int, taper: bool, terrain: str, hills:
         return None
 
     # 10 min easy, jog to the hill (lap button at the bottom), then each rep: 10 s countdown,
-    # hard uphill, 10 s rest at the top, jog back down (lap button at the bottom), cool-down
+    # hard uphill (at least 30 s, like every hard rep), 10 s rest at the top, jog back down (lap button at the bottom), cool-down
     def session(name: str, rep: float, n: int):
         return name, [Step("warmup", secs=10 * 60, zone="E"),
                       Step("recovery", hill=True),
@@ -378,7 +378,7 @@ def hill_session(phase: str, t: float, i: int, taper: bool, terrain: str, hills:
     def repeats(rep: float, n: int):
         return session("HillRepeats", rep, n)
     if phase == "Base":
-        return None if i % 2 else session("HillSprints", 10, round(lerp(6, 10, t)))
+        return None if i % 2 else session("HillSprints", 30, round(lerp(6, 10, t)))
     if phase == "Build":
         every = {"flat": 4, "rolling": 3, "hilly": 2}[terrain]
         return None if i % every else repeats(round(lerp(60, 90, t) / 15) * 15, round(lerp(6, 10, t)))
@@ -521,7 +521,7 @@ def build_plan(paces: Paces, goal: str, start: date, race_day: date,
                 km = each
                 if 0 < (race_day - s.day).days <= 2:
                     km = min(km, 4.0)
-                    s.note = "Shakeout: add 4x20s strides"
+                    s.note = "Shakeout: add 4x30s strides"
                 s.blocks = [Step("interval", metres=km * 1000, zone="E")]
         if is_down:
             for s in sessions:

@@ -455,7 +455,7 @@ class CoreTest {
         }
         // reads as a short summary, without the countdowns
         val sp = plan.workouts.first { it.type == SessionType.HILL_SPRINTS }
-        assertTrue(Fmt.summary(sp).startsWith("10 min easy, jog to the hill, 6 × (10 s uphill + 10 s rest + jog down), 10 min easy"), Fmt.summary(sp))
+        assertTrue(Fmt.summary(sp).startsWith("10 min easy, jog to the hill, 6 × (30 s uphill + 10 s rest + jog down), 10 min easy"), Fmt.summary(sp))
     }
 
     @Test fun movingSessionsWithinTheWeek() {
@@ -610,6 +610,14 @@ class CoreTest {
         // a value between choices moves to the neighbour in that direction
         assertEquals(Amount.metres(800), Amount.metres(700).nudge(1))
         assertEquals(Amount.metres(600), Amount.metres(700).nudge(-1))
+        // a hard rep is never shorter than 30 s or 200 m
+        assertEquals(Amount(30.0, false), Amount(10.0, false).asRep())
+        assertEquals(Amount.metres(200), Amount.metres(100).asRep())
+        assertEquals(Amount.metres(400), Amount.metres(400).asRep())
+        val short = CustomWorkout(reps = 8, work = Amount(15.0, false))
+        assertEquals("8 × 30 s hard", short.title)
+        assertEquals(Amount(30.0, false), CustomWorkout.fromId(short.id)!!.work)
+        assertTrue(RunStep.flatten(short.toWorkout(0), easyPaces).filter { it.label.startsWith("Rep") }.all { it.secs == 30.0 })
         // switching 10 min at 6:00/km gives about the same distance, and back
         assertEquals(Amount.metres(1600), Amount.minutes(10).toggle(360.0))
         assertEquals(Amount.minutes(10), Amount.metres(1600).toggle(360.0))
@@ -843,13 +851,29 @@ class CoreTest {
         assertEquals("Go!", (eng.advance().single() as Cue.StepStart).speech())
     }
 
+    @Test fun everyHardRepIsAtLeast30Seconds() {
+        for (goal in Goal.entries) for (terrain in Terrain.entries) {
+            val p = profile.copy(goal = goal, terrain = terrain, hills = true,
+                raceEpochDay = profile.startEpochDay + 7L * (goal.minWeeks + 8))
+            val plan = PlanBuilder.build(p)
+            for (w in plan.workouts) for (st in RunStep.flatten(w, plan.paces)) {
+                if (st.kind != StepKind.INTERVAL) continue
+                if (st.secs != null) assertTrue(st.secs >= 30.0, "${w.type} ${st.label} ${st.secs}")
+                if (st.metres != null) assertTrue(st.metres >= 200.0, "${w.type} ${st.label} ${st.metres}")
+            }
+            plan.workouts.filter { it.type == SessionType.HILL_SPRINTS }.forEach { w ->
+                assertEquals(30.0, RunStep.flatten(w, plan.paces).first { it.kind == StepKind.INTERVAL }.secs)
+            }
+        }
+    }
+
     @Test fun nextLabelNamesTheCountdownAndWhatFollows() {
         val plan = PlanBuilder.build(profile.copy(terrain = Terrain.HILLY, hills = true))
         val w = plan.workouts.first { it.type == SessionType.HILL_SPRINTS }
         val eng = RunEngine("t", RunStep.flatten(w, plan.paces))
         val reps = (w.blocks.single { it is Repeat } as Repeat).times
-        assertEquals("10 s countdown, then Hill sprint 1 of $reps (10 s hard uphill)", eng.nextLabel(2))
-        assertEquals("Hill sprint 1 of $reps, 10 s hard uphill", eng.nextLabel(3))
+        assertEquals("10 s countdown, then Hill sprint 1 of $reps (30 s hard uphill)", eng.nextLabel(2))
+        assertEquals("Hill sprint 1 of $reps, 30 s hard uphill", eng.nextLabel(3))
     }
 
     @Test fun everyWorkoutButARaceSaysKilometresFromTheStart() {

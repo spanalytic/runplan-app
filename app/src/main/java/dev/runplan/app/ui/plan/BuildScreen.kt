@@ -97,7 +97,7 @@ fun BuildScreen(onBack: () -> Unit, startRun: (String?) -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(if (c.reps > 1) "Each run" else "Run", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            AmountPicker(c.work, null, workPace) { a -> if (a != null) { c = c.copy(work = a) } }
+            AmountPicker(c.work, null, workPace, floor = Amount::asRep) { a -> if (a != null) { c = c.copy(work = a) } }
             Spacer(Modifier.height(12.dp))
             Text("Pace", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
@@ -133,22 +133,24 @@ private fun Heading(title: String, help: String) {
 
 /**
  * Time or distance with a stepper. With a [fallback] the part can also be switched off ("None"),
- * and [fallback] is what it comes back as.
+ * and [fallback] is what it comes back as. [floor] keeps a value from going too short.
  */
 @Composable
-private fun AmountPicker(a: Amount?, fallback: Amount?, pace: Double, onChange: (Amount?) -> Unit) {
+private fun AmountPicker(a: Amount?, fallback: Amount?, pace: Double, floor: (Amount) -> Amount = { it }, onChange: (Amount?) -> Unit) {
+    val set = { x: Amount? -> onChange(x?.let(floor)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (fallback != null) Chip("None", a == null) { onChange(null) }
-        Chip("Time", a != null && !a.byDistance) { onChange(asKind(a ?: fallback, byDistance = false, pace)) }
-        Chip("Distance", a != null && a.byDistance) { onChange(asKind(a ?: fallback, byDistance = true, pace)) }
+        Chip("Time", a != null && !a.byDistance) { set(asKind(a ?: fallback, byDistance = false, pace)) }
+        Chip("Distance", a != null && a.byDistance) { set(asKind(a ?: fallback, byDistance = true, pace)) }
     }
     if (a != null) {
         Spacer(Modifier.height(8.dp))
         val list = if (a.byDistance) Amount.DISTANCES else Amount.TIMES
+        val lowest = floor(a.copy(value = list.first())).value
         Stepper(
             text = Fmt.amount(a.step(StepKind.INTERVAL, null)),
-            canDown = a.value > list.first(), canUp = a.value < list.last(),
-            onDown = { onChange(a.nudge(-1)) }, onUp = { onChange(a.nudge(1)) },
+            canDown = a.value > lowest, canUp = a.value < list.last(),
+            onDown = { set(a.nudge(-1)) }, onUp = { set(a.nudge(1)) },
         )
     }
 }
