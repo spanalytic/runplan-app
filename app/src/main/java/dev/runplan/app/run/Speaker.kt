@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import dev.runplan.core.LeadIn
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -17,7 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Starts of sentences were being clipped: when speech begins, the podcast is still fading down
  * and Bluetooth headphones need a moment to switch streams. So each burst of speech starts with
- * a short silent lead-in after audio focus is granted. Cues queue rather than interrupt, so the
+ * a short silent lead-in (see [LeadIn]), also when focus is already held but the voice has been
+ * quiet for a while, as through a hill sprint. Cues queue rather than interrupt, so the
  * "10 seconds, next…" warning is never cut off by the step change that follows it.
  */
 class Speaker(context: Context) {
@@ -31,6 +33,8 @@ class Speaker(context: Context) {
         .setWillPauseWhenDucked(false)
         .build()
     private val pending = AtomicInteger(0)
+    /** Sentences queued or playing (not lead-ins or holds). */
+    private val talking = AtomicInteger(0)
     @Volatile private var lastDoneMs = 0L
     @Volatile private var ready = false
     @Volatile private var held = false
@@ -62,7 +66,10 @@ class Speaker(context: Context) {
 
     private fun release(id: String?) {
         if (id == null || id.startsWith("lead")) return
-        lastDoneMs = SystemClock.elapsedRealtime()
+        if (id.startsWith("u")) {
+            lastDoneMs = SystemClock.elapsedRealtime()
+            if (talking.decrementAndGet() < 0) talking.set(0)
+        }
         if (pending.decrementAndGet() <= 0) {
             pending.set(0)
             audio.abandonAudioFocusRequest(focus)
@@ -76,16 +83,16 @@ class Speaker(context: Context) {
         if (interrupt) {
             tts.stop()
             pending.set(0)
+            talking.set(0)
             held = false   // the hold's count went with the reset
         }
         val idle = pending.get() == 0
         pending.incrementAndGet()
-        if (idle) {
-            audio.requestAudioFocus(focus)
-            // give the podcast time to duck and Bluetooth audio time to wake before the first word
-            val lead = if (SystemClock.elapsedRealtime() - lastDoneMs < 3_000) LEAD_SHORT_MS else LEAD_MS
-            tts.playSilentUtterance(lead, TextToSpeech.QUEUE_ADD, "lead${System.nanoTime()}")
-        }
+        if (idle) audio.requestAudioFocus(focus)
+        // give the podcast time to duck and Bluetooth audio time to wake before the first word
+        val lead = LeadIn.ms(focused = !idle, talking = talking.get() > 0, quietMs = SystemClock.elapsedRealtime() - lastDoneMs)
+        if (lead > 0) tts.playSilentUtterance(lead, TextToSpeech.QUEUE_ADD, "lead${System.nanoTime()}")
+        talking.incrementAndGet()
         tts.speak(text, TextToSpeech.QUEUE_ADD, null, "u${System.nanoTime()}")
     }
 
@@ -100,7 +107,7 @@ class Speaker(context: Context) {
         pending.incrementAndGet()
         if (idle) {
             audio.requestAudioFocus(focus)
-            tts.playSilentUtterance(LEAD_MS, TextToSpeech.QUEUE_ADD, "lead${System.nanoTime()}")
+            tts.playSilentUtterance(LeadIn.LONG_MS, TextToSpeech.QUEUE_ADD, "lead${System.nanoTime()}")
         }
     }
 
@@ -131,10 +138,5 @@ class Speaker(context: Context) {
     fun shutdown() {
         runCatching { tts.stop(); tts.shutdown() }
         audio.abandonAudioFocusRequest(focus)
-    }
-
-    private companion object {
-        const val LEAD_MS = 700L
-        const val LEAD_SHORT_MS = 250L
     }
 }

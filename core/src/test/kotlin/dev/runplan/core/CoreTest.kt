@@ -891,6 +891,18 @@ class CoreTest {
         }
     }
 
+    @Test fun speechAfterAQuietSpellGetsALeadInEvenWithFocusHeld() {
+        // a new burst of speech: the podcast ducks and Bluetooth wakes first
+        assertEquals(LeadIn.LONG_MS, LeadIn.ms(focused = false, talking = false, quietMs = 60_000))
+        assertEquals(LeadIn.SHORT_MS, LeadIn.ms(focused = false, talking = false, quietMs = 1_000))
+        // "10 seconds left." 20 s into a held hill sprint lost its "10" with no lead-in
+        assertEquals(LeadIn.LONG_MS, LeadIn.ms(focused = true, talking = false, quietMs = 20_000))
+        assertEquals(LeadIn.SHORT_MS, LeadIn.ms(focused = true, talking = false, quietMs = 8_000))
+        // straight after another sentence, or queued behind one: no gap
+        assertEquals(0L, LeadIn.ms(focused = true, talking = false, quietMs = 500))
+        assertEquals(0L, LeadIn.ms(focused = true, talking = true, quietMs = 20_000))
+    }
+
     @Test fun nextLabelNamesTheCountdownAndWhatFollows() {
         val plan = PlanBuilder.build(profile.copy(terrain = Terrain.HILLY, hills = true))
         val w = plan.workouts.first { it.type == SessionType.HILL_SPRINTS }
