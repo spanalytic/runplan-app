@@ -348,31 +348,49 @@ private fun Fitness(runs: List<RunRecord>, plan: Plan?, today: Long) {
     }
     // training runs aren't all-out, so an early prediction reads slower than the runner really is
     val early = today - runs.minOf { it.epochDay } < 42
-    Section("Fitness", if (early) null else "Your predicted $goalName time, from your best effort of a mile or more in the last 6 weeks")
-    val recent = points.filter { it.run.epochDay > today - 42 }.maxByOrNull { it.effort.vdot }
+    val recent = if (early) null else points.filter { it.run.epochDay > today - 42 }.maxByOrNull { it.effort.vdot }
     // a beginner plan's paces are a placeholder, not something to compare with
     val planScore = plan?.takeIf { !it.profile.beginner }?.paces?.vdot
-    if (early) {
-        planScore?.let { Text(Fmt.duration(predicted(it)), style = MaterialTheme.typography.displayMedium) }
-        Text(
-            (if (planScore != null) "Your plan's training paces are set for this $goalName time, and race day aims for ${Fmt.duration(plan!!.raceTargetSec)}. " else "") +
-                "After 6 weeks of runs, your predicted time from your own runs shows here.",
-            style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
-        )
-        return
-    }
-    if (recent == null) {
-        Text(
-            "Run something hard over a mile or more, like a race, time trial or parkrun, and your predicted race time shows here.",
-            style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
-        )
+    // while a plan is under way, the headline is the time it should bring by race day
+    val endSec = plan?.let { Progress.endOfPlanSec(it, recent?.effort?.vdot, today) }
+    if (plan != null && endSec != null) {
+        val raceDay = LocalDate.ofEpochDay(plan.profile.raceEpochDay).format(dayMonth)
+        Section("Fitness", "Your predicted $goalName time at the end of your plan, on $raceDay, if you keep following it")
+        Text(Fmt.duration(endSec), style = MaterialTheme.typography.displayMedium)
+        val now = when {
+            recent != null -> "Right now you could run about ${Fmt.duration(predicted(recent.effort.vdot))}, from your " +
+                "${recent.effort.label} in ${Fmt.duration(recent.effort.sec)} on ${LocalDate.ofEpochDay(recent.run.epochDay).format(dayMonth)}."
+            early -> "After 6 weeks of runs, your time right now from your own runs shows here too."
+            else -> "Run something hard over a mile or more, like a race, time trial or parkrun, and your time right now shows here too."
+        }
+        val race = if (endSec < plan.raceTargetSec - 1) " Race day is still paced for ${Fmt.duration(plan.raceTargetSec)}."
+            else " Race day is paced for this time."
+        Text(now + race, style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
     } else {
-        Text(Fmt.duration(predicted(recent.effort.vdot)), style = MaterialTheme.typography.displayMedium)
-        Text(
-            "Based on your ${recent.effort.label} in ${Fmt.duration(recent.effort.sec)} on ${LocalDate.ofEpochDay(recent.run.epochDay).format(dayMonth)}." +
-                (planScore?.let { " Your plan's paces are set for ${Fmt.duration(predicted(it))}." } ?: ""),
-            style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
-        )
+        Section("Fitness", if (early) null else "Your predicted $goalName time, from your best effort of a mile or more in the last 6 weeks")
+        if (early) {
+            planScore?.let { Text(Fmt.duration(predicted(it)), style = MaterialTheme.typography.displayMedium) }
+            Text(
+                (if (planScore != null) "Your plan's training paces are set for this $goalName time. " else "") +
+                    "After 6 weeks of runs, your predicted time from your own runs shows here.",
+                style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
+            )
+            return
+        }
+        if (recent == null) {
+            Text(
+                "Run something hard over a mile or more, like a race, time trial or parkrun, and your predicted race time shows here.",
+                style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
+            )
+        } else {
+            Text(Fmt.duration(predicted(recent.effort.vdot)), style = MaterialTheme.typography.displayMedium)
+            Text(
+                "Based on your ${recent.effort.label} in ${Fmt.duration(recent.effort.sec)} on ${LocalDate.ofEpochDay(recent.run.epochDay).format(dayMonth)}.",
+                style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
+            )
+        }
+    }
+    if (recent != null) {
         val dist = effortDistance[recent.effort.label]
         val profile = plan?.profile
         if (planScore != null && profile != null && dist != null && recent.effort.vdot > planScore + 0.5) {
@@ -385,6 +403,7 @@ private fun Fitness(runs: List<RunRecord>, plan: Plan?, today: Long) {
             ) { Text("Update my paces") }
         }
     }
+    if (early) return
 
     // rolling best, sampled weekly since the first estimate
     if (points.size >= 2) {
@@ -396,6 +415,7 @@ private fun Fitness(runs: List<RunRecord>, plan: Plan?, today: Long) {
         }
         if (series.size >= 2) {
             Spacer(Modifier.height(16.dp))
+            if (endSec != null) Text("Your time right now, week by week", style = MaterialTheme.typography.titleSmall)
             LineChart(
                 data = series,
                 height = 140.dp,

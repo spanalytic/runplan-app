@@ -204,6 +204,23 @@ object Progress {
     }
 
     /**
+     * Predicted race time (s) at the end of [plan], for the Fitness card. The plan's race-day
+     * target, unless [vdot] (the runner's recent best effort) projected over the training weeks
+     * still to come ([Vdot.projected], race week included, recovery weeks not) is quicker. Null
+     * for a beginner plan or once race day has passed.
+     */
+    fun endOfPlanSec(plan: Plan, vdot: Double?, today: Long): Double? {
+        if (plan.profile.beginner || today > plan.profile.raceEpochDay) return null
+        val target = plan.raceTargetSec
+        if (vdot == null) return target
+        val monday = PlanBuilder.mondayOf(today)
+        val weeksLeft = plan.workouts.filter { it.phase != Phase.RECOVER && it.epochDay >= monday }.map { it.week }.distinct().size
+        val (lo, hi) = Vdot.projected(vdot, weeksLeft)
+        val dist = plan.profile.goal.distance.metres
+        return minOf(target, Vdot.roundTime(Vdot.predictTime((lo + hi) / 2, dist), dist))
+    }
+
+    /**
      * Easy running pace (s/km) by week, oldest first, each averaged with the two weeks before so
      * the line stays calm. Counts easy steps of at least 5 minutes from plan and built sessions.
      */

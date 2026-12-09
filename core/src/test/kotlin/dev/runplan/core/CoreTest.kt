@@ -776,6 +776,29 @@ class CoreTest {
         assertEquals(plan.raceTargetSec, rec.raceTargetSec, 0.01)
     }
 
+    @Test fun fitnessShowsThePredictedTimeAtTheEndOfThePlan() {
+        val next = Profile(
+            Distance.K5, 28 * 60 + 32.0, Goal.K10, day("2026-11-16"), day("2027-02-14"),
+            listOf(1, 3, 5, 6), 22.0,
+        )
+        val plan = PlanBuilder.build(next)
+        val start = day("2026-11-16")
+        // no hard run lately, or one no better than the plan's start: the race-day target
+        assertEquals(plan.raceTargetSec, Progress.endOfPlanSec(plan, null, start)!!, 0.01)
+        assertEquals(plan.raceTargetSec, Progress.endOfPlanSec(plan, next.paces.vdot, start)!!, 0.01)
+        // at the start, today's fitness projected over the whole plan is that same target
+        assertEquals(plan.raceTargetSec, Progress.endOfPlanSec(plan, next.paces.vdot, start - 1)!!, 0.01)
+        // a quicker recent effort moves it on, gaining less with fewer weeks left
+        val quick = Vdot.vdot(5000.0, 27 * 60 + 0.0)
+        val early = Progress.endOfPlanSec(plan, quick, start)!!
+        val late = Progress.endOfPlanSec(plan, quick, day("2027-02-01"))!!
+        assertTrue(early < plan.raceTargetSec, "$early")
+        assertTrue(late in early..Vdot.predictTime(quick, 10000.0), "$late")
+        // nothing to predict after race day or for a beginner plan
+        assertEquals(null, Progress.endOfPlanSec(plan, quick, day("2027-02-15")))
+        assertEquals(null, Progress.endOfPlanSec(PlanBuilder.build(next.copy(level = Level.BEGINNER, days = listOf(1, 3, 5))), quick, start))
+    }
+
     @Test fun recoveryWeeksComeBeforeTheNextPlan() {
         // same as: runplan.py --recent 5k=28:33 --goal 10k --start 2026-11-08 --race-date 2027-02-14 --days tue,thu,sat,sun --current-km 22 --recovery-weeks 2
         val next = Profile(
