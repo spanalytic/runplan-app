@@ -207,6 +207,73 @@ class ProgressTest {
         assertTrue("Longest run without stopping: 2 min." in bt, bt)
     }
 
+    @Test fun weekPictureHasDailyAmountsAndChips() {
+        val weeks = plan.byWeek()
+        val w3 = weeks.getValue(3)
+        val today = w3.last().epochDay + 1
+        val runs = w3.map { w ->
+            RunSummary(w.epochDay, 8000.0, 2700.0, w.id, listOf(easy(900.0, 370.0), rep(Zone.T, plan.paces.threshold), rep(Zone.T, plan.paces.threshold + 30)))
+        } + weeks.getValue(2).map { RunSummary(it.epochDay, 6000.0, 2100.0, it.id) }
+        val s = Progress.weekSummary(plan, w3.map { it.id }.toSet(), runs, today)!!
+        assertEquals(7, s.days.size)
+        assertEquals(w3.size * 8.0, s.total, 1e-9)
+        assertEquals(s.total, s.days.sum(), 1e-9)
+        w3.forEach { assertEquals(8.0, s.days[(it.epochDay - s.startEpochDay).toInt()], 1e-9) }
+        val chips = s.chips.map { it.text }
+        assertEquals("All ${w3.size} sessions done", chips.first(), chips.toString())
+        assertTrue(s.chips.first().good == true)
+        assertTrue("Easy stayed easy" in chips, chips.toString())
+        assertTrue(s.chips.any { it.text == "${w3.size} of ${w3.size * 2} paces on target" && it.good == false }, chips.toString())
+        // chips stay short
+        assertTrue(chips.all { it.length <= 36 && !it.endsWith(".") }, chips.toString())
+
+        // beginners: minutes a day, no km
+        val bp = PlanBuilder.build(beginner)
+        val b1 = bp.workouts.take(2)
+        val bRuns = b1.map { RunSummary(it.epochDay, 3000.0, 1800.0, it.id, listOf(walk(300.0), run(90.0), walk(120.0), walk(300.0))) }
+        val bs = Progress.weekSummary(bp, b1.map { it.id }.toSet(), bRuns, b1.last().epochDay)!!
+        assertEquals(60.0, bs.total, 1e-9)
+        assertTrue(bs.chips.none { "km" in it.text || "pace" in it.text }, bs.chips.toString())
+    }
+
+    @Test fun streakWeeksForThePicture() {
+        val weeks = plan.byWeek()
+        val done = (weeks.getValue(1) + weeks.getValue(2) + weeks.getValue(3)).map { it.id }.toSet() + weeks.getValue(4).first().id
+        val runDays = done.mapNotNull { plan.find(it)?.epochDay }
+        val today = weeks.getValue(4).first().epochDay
+        val pic = Progress.streakWeeks(plan, done, runDays, today, 6)
+        assertEquals(listOf<Boolean?>(false, false, true, true, true, null), pic)
+        // the picture's run of trues ends where the streak count does
+        assertEquals(3, pic.dropLast(1).takeLastWhile { it == true }.size)
+        val all4 = done + weeks.getValue(4).map { it.id }
+        assertEquals(true, Progress.streakWeeks(plan, all4, runDays, weeks.getValue(4).last().epochDay, 6).last())
+    }
+
+    @Test fun milestoneBadgesAndNextMilestone() {
+        assertEquals("1", Progress.badge(Milestone("Your first run", 0)))
+        assertEquals("50", Progress.badge(Milestone("50 runs", 0)))
+        assertEquals("250", Progress.badge(Milestone("250 km in total", 0)))
+        assertEquals("5K", Progress.badge(Milestone("First 5 km run", 0)))
+        assertEquals("10K", Progress.badge(Milestone("First 10 km run", 0)))
+        assertEquals("21K", Progress.badge(Milestone("First half marathon distance", 0)))
+        assertEquals("42K", Progress.badge(Milestone("First marathon distance", 0)))
+        assertEquals("✓", Progress.badge(Milestone(Progress.finishedTitle(plan), 0)))
+        assertEquals("20", Progress.badge(Milestone("Ran 20 minutes without stopping", 0)))
+        // every milestone the app can give has a short badge
+        val runs = (0 until 60).map { RunSummary(day("2026-01-01") + it * 3, 9000.0 + it * 300, 3000.0) }
+        Progress.milestones(runs, plan, emptySet()).forEach { assertTrue(Progress.badge(it).length <= 4, it.title) }
+
+        val next = Progress.nextMilestoneProgress(runs.take(5), plan)!!
+        val km = runs.take(5).sumOf { it.metres } / 1000
+        assertEquals("50 km in total", next.title)
+        assertEquals("${km.toInt()} km", next.have)
+        assertEquals(km / 50, next.fraction, 1e-9)
+        val b = Progress.nextMilestoneProgress(listOf(RunSummary(0, 3000.0, 1800.0, "x", listOf(run(400.0)))), PlanBuilder.build(beginner))!!
+        assertEquals("Run 10 minutes without stopping", b.title)
+        assertEquals(400.0 / 600, b.fraction, 1e-9)
+        assertEquals("6 min", b.have)
+    }
+
     @Test fun nextBeginnerSessionAndItsLongestRun() {
         val bp = PlanBuilder.build(beginner)
         val next = Progress.nextSession(bp, setOf(bp.workouts[0].id), bp.workouts[0].epochDay)!!

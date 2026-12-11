@@ -36,8 +36,25 @@ enum class PaceVerdict { NOT_ENOUGH, ON_TARGET, AHEAD, BEHIND }
  */
 data class PaceCheck(val verdict: PaceVerdict, val sessions: Int, val ratio: Double = 1.0, val suggestedSec: Double? = null)
 
-/** A week in a few plain sentences. [current] is true for this week, false for last week. */
-data class WeekSummary(val startEpochDay: Long, val current: Boolean, val lines: List<String>)
+/**
+ * A week in a few plain sentences. [current] is true for this week, false for last week.
+ * [days] is how much was run each day, Monday first (km, or minutes for beginners), and
+ * [chips] the same week as a few short labels for the page.
+ */
+data class WeekSummary(
+    val startEpochDay: Long,
+    val current: Boolean,
+    val lines: List<String>,
+    val days: List<Double> = emptyList(),
+    val total: Double = 0.0,
+    val chips: List<WeekChip> = emptyList(),
+)
+
+/** A short label about a week. [good]: true for a tick, false for a gentle warning, null for plain. */
+data class WeekChip(val text: String, val good: Boolean?)
+
+/** The next milestone: its title, how far along the runner is in words, and as a fraction. */
+data class NextMilestone(val title: String, val have: String, val fraction: Double)
 
 object Progress {
     /** Stored zone code of a beginner's running step: no zone, not a walk. */
@@ -86,10 +103,7 @@ object Progress {
      */
     fun streak(plan: Plan?, done: Set<String>, runDays: List<Long>, today: Long): Int {
         if (runDays.isEmpty() && done.isEmpty()) return 0
-        fun counts(monday: Long): Boolean {
-            val planned = plan?.workouts?.filter { it.epochDay in monday until monday + 7 }.orEmpty()
-            return if (planned.isNotEmpty()) planned.all { it.id in done } else runDays.any { it in monday until monday + 7 }
-        }
+        fun counts(monday: Long) = weekCounts(plan, done, runDays, monday)
         val first = PlanBuilder.mondayOf(
             listOfNotNull(runDays.minOrNull(), plan?.workouts?.filter { it.id in done }?.minOfOrNull { it.epochDay }).min()
         )
@@ -98,6 +112,36 @@ object Progress {
         var m = thisMonday - 7
         while (m >= first && counts(m)) { n++; m -= 7 }
         return n
+    }
+
+    private fun weekCounts(plan: Plan?, done: Set<String>, runDays: List<Long>, monday: Long): Boolean {
+        val planned = plan?.workouts?.filter { it.epochDay in monday until monday + 7 }.orEmpty()
+        return if (planned.isNotEmpty()) planned.all { it.id in done } else runDays.any { it in monday until monday + 7 }
+    }
+
+    /**
+     * The last [weeks] weeks for the streak picture, oldest first: true when the week counts
+     * (as in [streak]). The last is this week: null while it's under way and doesn't count yet.
+     */
+    fun streakWeeks(plan: Plan?, done: Set<String>, runDays: List<Long>, today: Long, weeks: Int = 12): List<Boolean?> {
+        val thisMonday = PlanBuilder.mondayOf(today)
+        return (weeks - 1 downTo 0).map { k ->
+            val counts = weekCounts(plan, done, runDays, thisMonday - 7L * k)
+            if (k == 0 && !counts) null else counts
+        }
+    }
+
+    /** Short text for a milestone's badge: its number ("50", "5K"), or a tick for finishing a plan. */
+    fun badge(m: Milestone): String {
+        val t = m.title
+        return when {
+            t.startsWith("Finished") -> "✓"
+            t == "Your first run" -> "1"
+            "half marathon" in t -> "21K"
+            "marathon" in t -> "42K"
+            t.startsWith("First ") && " km run" in t -> t.removePrefix("First ").substringBefore(" km") + "K"
+            else -> Regex("\\d+").find(t)?.value ?: "★"
+        }
     }
 
     private val KM_TOTALS = listOf(50, 100, 250, 500, 1000, 1500, 2000, 3000, 4000, 5000)
@@ -151,6 +195,18 @@ object Progress {
         val total = runs.sumOf { it.metres } / 1000
         val next = KM_TOTALS.firstOrNull { total < it } ?: return null
         return "$next km in total: ${(next - total).roundToInt().coerceAtLeast(1)} km to go"
+    }
+
+    /** The next milestone with how far along the runner is, for a progress bar. */
+    fun nextMilestoneProgress(runs: List<RunSummary>, plan: Plan?): NextMilestone? {
+        if (plan?.profile?.beginner == true) {
+            val best = longestNonStop(runs)?.first ?: 0.0
+            val next = NON_STOP_MIN.firstOrNull { best < it * 60 - 5 } ?: return null
+            return NextMilestone("Run $next minutes without stopping", "${(best / 60).toInt()} min", best / (next * 60))
+        }
+        val total = runs.sumOf { it.metres } / 1000
+        val next = KM_TOTALS.firstOrNull { total < it } ?: return null
+        return NextMilestone("$next km in total", "${total.toInt()} km", total / next)
     }
 
     /** Paced steps worth judging: a race-type zone (not easy, not short fast reps), at least a minute long. */
@@ -265,6 +321,8 @@ object Progress {
         if (week.isEmpty()) return null
         val beginner = plan?.profile?.beginner == true
         val lines = ArrayList<String>()
+        val chips = ArrayList<WeekChip>()
+        val days = (0 until 7).map { d -> week.filter { it.epochDay == monday + d }.let { rs -> if (beginner) rs.sumOf { it.sec } / 60 else rs.sumOf { it.metres } / 1000 } }
 
         val planned = plan?.workouts?.filter { it.epochDay in monday until monday + 7 }.orEmpty()
         if (planned.isNotEmpty()) {
@@ -275,14 +333,23 @@ object Progress {
                 current && left -> "$n of ${planned.size} sessions done so far."
                 else -> "$n of ${planned.size} sessions done."
             }
+            chips += when {
+                n == planned.size -> WeekChip(if (planned.size == 1) "Session done" else "All ${planned.size} sessions done", true)
+                current && left -> WeekChip("$n of ${planned.size} sessions so far", null)
+                else -> WeekChip("$n of ${planned.size} sessions done", false)
+            }
         }
 
         val sec = week.sumOf { it.sec }
         val runsWord = if (week.size == 1) "1 run" else "${week.size} runs"
         if (beginner) {
             lines += "${Fmt.estimate(sec)} of running and walking over $runsWord."
-            longestNonStop(week)?.let { (s, _) -> lines += "Longest run without stopping: ${Fmt.minutes(((s / 60).roundToInt() * 60).toDouble())}." }
-            return WeekSummary(monday, current, lines)
+            longestNonStop(week)?.let { (s, _) ->
+                val m = Fmt.minutes(((s / 60).roundToInt() * 60).toDouble())
+                lines += "Longest run without stopping: $m."
+                chips += WeekChip("Ran $m without stopping", true)
+            }
+            return WeekSummary(monday, current, lines, days, sec / 60, chips)
         }
 
         val km = week.sumOf { it.metres } / 1000
@@ -294,8 +361,16 @@ object Progress {
                 before - km >= 0.5 -> "%.1f km less than the week before.".format(before - km)
                 else -> "About the same distance as the week before."
             }
+            if (before > 0) chips += when {
+                km - before >= 0.5 -> WeekChip("%.1f km more than the week before".format(km - before), null)
+                before - km >= 0.5 -> WeekChip("%.1f km less than the week before".format(before - km), null)
+                else -> WeekChip("Same distance as the week before", null)
+            }
         }
-        if (week.size > 1) week.maxBy { it.metres }.let { lines += "Longest run: %.1f km.".format(it.metres / 1000) }
+        if (week.size > 1) week.maxBy { it.metres }.let {
+            lines += "Longest run: %.1f km.".format(it.metres / 1000)
+            chips += WeekChip("Longest run %.1f km".format(it.metres / 1000), null)
+        }
 
         val paced = week.flatMap { pacedSteps(it) }.mapNotNull { it.first.onOrAhead }
         if (paced.isNotEmpty()) {
@@ -304,13 +379,15 @@ object Progress {
                 paced.size -> if (paced.size == 1) "Your paced effort was on or ahead of target." else "All ${paced.size} paced efforts were on or ahead of target."
                 else -> "$ok of ${paced.size} paced efforts were on or ahead of target."
             }
+            chips += if (ok == paced.size) WeekChip("Paces on target", true) else WeekChip("$ok of ${paced.size} paces on target", false)
         }
         val easy = week.flatMap { r -> r.steps.filter { it.zoneCode == Zone.E.code && it.sec >= 300 } }.mapNotNull { it.hit }
         if (easy.isNotEmpty()) {
             val tooFast = easy.count { !it }
             lines += if (tooFast == 0) "Easy running stayed easy." else "Some easy running was quicker than easy pace. Slower is fine on easy days."
+            chips += if (tooFast == 0) WeekChip("Easy stayed easy", true) else WeekChip("Easy runs a bit quick", false)
         }
-        return WeekSummary(monday, current, lines)
+        return WeekSummary(monday, current, lines, days, km, chips)
     }
 
     /** How much a pace change moves a pace, in s/km (negative = quicker). */
