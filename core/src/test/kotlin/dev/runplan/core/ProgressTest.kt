@@ -1,6 +1,7 @@
 package dev.runplan.core
 
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -140,12 +141,22 @@ class ProgressTest {
         val check = Progress.paceCheck(runs, profile, now, today)
         assertEquals(PaceVerdict.ON_TARGET, check.verdict, check.toString())
         assertEquals(null, check.suggestedSec)
+        // the gauge goes by the targets they were run to: on target, not slower (Thomas, 11 Dec)
+        assertTrue(check.ratio > 1.02, check.toString())
+        assertTrue(abs(check.targetRatio - 1) < 0.01, check.toString())
+        assertTrue(Progress.gaugePosition(check) in 0.45..0.55, Progress.gaugePosition(check).toString())
         // quicker than the old targets but not the current ones: the paces have already moved on
         val quick = listOf(
             session(today - 20, Zone.T, old.threshold - 12),
             session(today - 13, Zone.T, old.threshold - 12),
         )
-        assertEquals(PaceVerdict.ON_TARGET, Progress.paceCheck(quick, profile, now, today).verdict)
+        val q = Progress.paceCheck(quick, profile, now, today)
+        assertEquals(PaceVerdict.ON_TARGET, q.verdict)
+        // ahead of the targets run to, but the verdict is on target: the marker stays in the middle part
+        assertTrue(q.targetRatio < 0.98, q.toString())
+        assertTrue(Progress.gaugePosition(q) in 0.5..0.64, Progress.gaugePosition(q).toString())
+        assertEquals(0.96, Progress.gaugePosition(PaceCheck(PaceVerdict.AHEAD, 3, targetRatio = 0.8)), 1e-9)
+        assertEquals(0.30, Progress.gaugePosition(PaceCheck(PaceVerdict.BEHIND, 3, targetRatio = 0.995)), 1e-9)
         // steps saved without a target fall back to the current paces
         fun bare(d: Long, pace: Double) = RunSummary(d, 8000.0, 2400.0, "d$d",
             List(3) { StepResult("Rep", Zone.T.code, Double.NaN, Double.NaN, 300.0, 300.0 / pace * 1000) })

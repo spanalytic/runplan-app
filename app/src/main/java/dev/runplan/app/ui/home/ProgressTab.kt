@@ -94,12 +94,12 @@ private val shortDay = DateTimeFormatter.ofPattern("d/M", Locale.UK)
 private val monthName = DateTimeFormatter.ofPattern("MMM", Locale.UK)
 private val weekDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
-/** Colours of the dark plan card. */
-private val HeroInk = Palette.Ink
-private val HeroPanel = Color(0xFF222F42)
-private val HeroTrack = Color(0xFF2C3A4E)
-private val HeroMuted = Color(0xFFAEB8C6)
-private val HeroRing = Color(0xFF6E93FF)
+/** Colours of the plan card: light, like the rest of the app (Thomas, Dec 2026). */
+private val HeroText = Palette.Ink
+private val HeroPanel = Palette.Paper
+private val HeroTrack = Color(0xFFE6EAEF)
+private val HeroMuted = Palette.Slate
+private val HeroRing = Palette.Signal
 
 /** Light fills behind chips and empty blocks. */
 private val Soft = Color(0xFFE6EAEF)
@@ -233,7 +233,7 @@ private fun Ring(fraction: Float, big: String, small: String, size: Dp = 112.dp)
             if (fraction > 0f) drawArc(HeroRing, -90f, 360f * fraction.coerceIn(0.02f, 1f), false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(big, style = MaterialTheme.typography.displaySmall, color = Color.White)
+            Text(big, style = MaterialTheme.typography.displaySmall, color = HeroText)
             Text(small, style = MaterialTheme.typography.labelMedium, color = HeroMuted)
         }
     }
@@ -244,7 +244,7 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
     val s = remember(plan, done, today) { Progress.planStatus(plan, done, today) }
     val beginner = plan.profile.beginner
     val recovery = s.week == 0 && plan.workouts.firstOrNull()?.phase == Phase.RECOVER
-    Card(HeroInk) {
+    Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             when {
                 s.finished -> Ring(1f, "✓", "plan done")
@@ -263,7 +263,7 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
                     left == 0L -> "Today" to if (beginner) "is your last day" else "is race day"
                     else -> "$left" to if (beginner) "${daysWord(left)} to go" else "${daysWord(left)} to race day"
                 }
-                Text(big, style = MaterialTheme.typography.displayMedium, color = Color.White)
+                Text(big, style = MaterialTheme.typography.displayMedium, color = HeroText)
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = HeroMuted)
                 if (s.total > 0) {
                     Spacer(Modifier.height(8.dp))
@@ -279,7 +279,7 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
             val best = remember(runs) { Progress.longestNonStop(runs)?.first ?: 0.0 }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth()) {
-                Text("Longest run without stopping", style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+                Text("Longest run without stopping", style = MaterialTheme.typography.titleSmall, color = HeroText, modifier = Modifier.weight(1f))
                 Text("${(best / 60).roundToInt()} of 30 min", style = MaterialTheme.typography.titleSmall, color = HeroMuted)
             }
             Spacer(Modifier.height(8.dp))
@@ -308,7 +308,7 @@ private fun WeekDots(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     letter, style = MaterialTheme.typography.labelLarge,
-                    color = if (isToday) Color.White else HeroMuted,
+                    color = if (isToday) HeroText else HeroMuted,
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -332,7 +332,7 @@ private fun WeekDots(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
                         ran -> Box(Modifier.fillMaxSize().clip(CircleShape).background(Palette.Slate), contentAlignment = Alignment.Center) {
                             Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         }
-                        isToday -> Box(Modifier.fillMaxSize().border(2.dp, Color.White, CircleShape))
+                        isToday -> Box(Modifier.fillMaxSize().border(2.dp, HeroText, CircleShape))
                         else -> Box(Modifier.size(6.dp).clip(CircleShape).background(HeroTrack))
                     }
                 }
@@ -350,7 +350,7 @@ private fun NextSession(plan: Plan, w: Workout, today: Long) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HeroPanel).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "$whenText, ${w.type.label.lowercase()}", style = MaterialTheme.typography.titleMedium, color = Color.White,
+                "$whenText, ${w.type.label.lowercase()}", style = MaterialTheme.typography.titleMedium, color = HeroText,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -570,16 +570,16 @@ private fun Milestones(plan: Plan?, done: Set<String>, runs: List<RunSummary>) {
 
 /** Slower, on target or quicker than the plan, with a marker where the runner is. */
 @Composable
-private fun PaceGauge(ratio: Double) {
-    // ratio is achieved pace over target: below 1 is quicker, drawn to the right
-    val pos = (0.5 + (1 - ratio) / 0.05 * 0.5).toFloat().coerceIn(0.04f, 0.96f)
+private fun PaceGauge(check: dev.runplan.core.PaceCheck) {
+    // quicker is drawn to the right; the marker always sits in the part the verdict names
+    val pos = Progress.gaugePosition(check).toFloat()
     val ink = Palette.Ink
     Canvas(Modifier.fillMaxWidth().height(34.dp)) {
         val gap = 3.dp.toPx()
         val h = 14.dp.toPx()
         val y = size.height - h
-        val third = (size.width - 2 * gap) / 3.4f
-        val mid = third * 1.4f
+        val third = (size.width - 2 * gap) / 3f
+        val mid = third
         val r = CornerRadius(h / 2)
         drawRoundRect(Color(0xFFF3DDB0), Offset(0f, y), Size(third, h), r)
         drawRect(Palette.Good, Offset(third + gap, y), Size(mid, h))
@@ -593,7 +593,7 @@ private fun PaceGauge(ratio: Double) {
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth()) {
         Text("Slower", style = MaterialTheme.typography.labelMedium, color = Palette.Slate, modifier = Modifier.weight(1f))
-        Text("On target", style = MaterialTheme.typography.labelMedium, color = Palette.Slate, modifier = Modifier.weight(1.4f), textAlign = TextAlign.Center)
+        Text("On target", style = MaterialTheme.typography.labelMedium, color = Palette.Slate, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
         Text("Quicker", style = MaterialTheme.typography.labelMedium, color = Palette.Slate, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }
@@ -620,7 +620,7 @@ private fun PaceCheckSection(plan: Plan, runs: List<RunSummary>, today: Long) {
             )
             return@Card
         }
-        PaceGauge(check.ratio)
+        PaceGauge(check)
         Spacer(Modifier.height(10.dp))
         Text("Your last $n tempo and interval sessions", style = MaterialTheme.typography.bodySmall, color = Palette.Slate)
         if (check.verdict == PaceVerdict.AHEAD || check.verdict == PaceVerdict.BEHIND) {

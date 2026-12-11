@@ -34,7 +34,14 @@ enum class PaceVerdict { NOT_ENOUGH, ON_TARGET, AHEAD, BEHIND }
  * [ratio] is achieved pace over target pace across those sessions (below 1 = faster).
  * [suggestedSec] is a new recent race time for the profile when the paces should change.
  */
-data class PaceCheck(val verdict: PaceVerdict, val sessions: Int, val ratio: Double = 1.0, val suggestedSec: Double? = null)
+data class PaceCheck(
+    val verdict: PaceVerdict,
+    val sessions: Int,
+    val ratio: Double = 1.0,
+    val suggestedSec: Double? = null,
+    /** Achieved pace over the targets each step was run to (below 1 = faster): what the gauge shows. */
+    val targetRatio: Double = 1.0,
+)
 
 /**
  * A week in a few plain sentences. [current] is true for this week, false for last week.
@@ -256,7 +263,22 @@ object Progress {
             else -> PaceVerdict.ON_TARGET
         }
         val suggested = if (verdict == PaceVerdict.AHEAD || verdict == PaceVerdict.BEHIND) profile.recentSec * nowRatio.coerceIn(0.97, 1.03) else null
-        return PaceCheck(verdict, sessions.size, nowRatio, suggested)
+        return PaceCheck(verdict, sessions.size, nowRatio, suggested, ratio)
+    }
+
+    /**
+     * Where the pace check's marker sits on a slower | on target | quicker gauge of three equal
+     * parts, 0 (left, slower) to 1 (right, quicker). From the runs against the targets they were run
+     * to, 3% off target reaching the edge of the middle part, and always inside the verdict's part,
+     * so the marker never disagrees with the words.
+     */
+    fun gaugePosition(check: PaceCheck): Double {
+        val raw = 0.5 + (1 - check.targetRatio) / 0.03 / 6
+        return when (check.verdict) {
+            PaceVerdict.AHEAD -> raw.coerceIn(0.70, 0.96)
+            PaceVerdict.BEHIND -> raw.coerceIn(0.04, 0.30)
+            else -> raw.coerceIn(0.36, 0.64)
+        }
     }
 
     /**
