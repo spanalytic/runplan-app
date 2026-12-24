@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "dev.runplan.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Same applicationId as the watch app: required for the Wearable Data Layer.

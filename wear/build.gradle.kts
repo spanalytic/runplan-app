@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "dev.runplan.wear"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Must match the phone app for the Wearable Data Layer to connect them.

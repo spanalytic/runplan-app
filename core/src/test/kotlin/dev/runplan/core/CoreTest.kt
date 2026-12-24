@@ -956,4 +956,50 @@ class CoreTest {
         assertEquals(km.sorted().distinct(), km, "kilometres never restart: $km")
         assertTrue(km.last() >= (d / 1000).toInt() - 3, "$km over ${d / 1000} km")
     }
+
+    @Test fun lockScreenShowsTimeLeftPaceAndWorkoutTime() {
+        val steps = listOf(
+            RunStep("Warm-up", StepKind.WARMUP, 600.0, null, Zone.E, 400.0, Double.NaN),
+            RunStep("Rep 1 of 2", StepKind.INTERVAL, 180.0, null, Zone.T, 340.0, 350.0),
+            RunStep("Rep 2 of 2", StepKind.INTERVAL, null, 1200.0, Zone.T, 340.0, 350.0),
+            RunStep(RunStep.TO_HILL, StepKind.RECOVERY, null, null, null, Double.NaN, Double.NaN, hill = true),
+            RunStep("Cool-down", StepKind.COOLDOWN, 300.0, null, Zone.E, 400.0, Double.NaN),
+        )
+        val eng = RunEngine("t", steps)
+        fun glance(paused: Boolean = false) = Glance.of(eng.state(paused, gpsOk = true))
+        eng.start()
+        eng.update(600_000, 1500.0, 400.0)
+        eng.update(697_000, 1780.0, 347.0)
+        assertEquals(Glance("1:23 left · Rep 1 of 2", "5:47/km · 11:37 total", "1:23", 97.0 / 180), glance())
+        assertEquals("Paused · Rep 1 of 2", glance(paused = true).title)
+        assertEquals("Paused", glance(paused = true).chip)
+        // a step set by distance counts down in km, then metres
+        eng.update(780_000, 2000.0, 347.0)
+        assertEquals("1.2 km left · Rep 2 of 2", glance().title)
+        eng.update(1_000_000, 2880.0, Double.NaN)
+        assertEquals("320 m left · Rep 2 of 2", glance().title)
+        assertEquals("--:--/km · 16:40 total", glance().text)
+        // waiting for a tap on Next: nothing to count down
+        eng.advance()
+        assertEquals("To the hill", glance().title)
+        assertEquals("16:40", glance().chip)
+        assertTrue(glance().progress.isNaN())
+    }
+
+    @Test fun lockScreenShowsDistanceOnAFreeRun() {
+        val eng = RunEngine("Free run", listOf(RunStep("Free run", StepKind.INTERVAL, null, null, null, Double.NaN, Double.NaN)))
+        eng.start()
+        eng.update(1_421_000, 4320.0, 329.0)
+        assertEquals(Glance("4.32 km · Free run", "5:29/km · 23:41 total", "23:41", Double.NaN), Glance.of(eng.state(paused = false, gpsOk = true)))
+    }
+
+    @Test fun lockScreenChipFitsEveryWorkout() {
+        // the status-bar chip only shows text of up to 7 characters
+        val plan = PlanBuilder.build(profile.copy(terrain = Terrain.HILLY, hills = true))
+        for (w in plan.workouts) for (st in RunStep.flatten(w, plan.paces)) {
+            val eng = RunEngine("t", listOf(st)).also { it.start() }
+            val chip = Glance.of(eng.state(paused = false, gpsOk = true)).chip
+            assertTrue(chip.length <= 7, "${w.type} ${st.label}: $chip")
+        }
+    }
 }

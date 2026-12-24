@@ -29,16 +29,23 @@ class RunPlanApp : Application() {
             osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
         }
         scope.launch(Dispatchers.IO) { runCatching { store.backfillAnalytics() } }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_RUN, "Active run", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows your current step and pace while a run is recording"
+        val notifications = getSystemService(NotificationManager::class.java)
+        // Not a "silent" (low importance) channel: phones leave those off the lock screen.
+        // It still makes no sound or buzz of its own.
+        notifications.createNotificationChannel(
+            NotificationChannel(CHANNEL_RUN, "Active run", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Shows time left, pace and workout time on the lock screen while a run is recording"
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
             },
         )
+        // a channel's importance can't be raised once made, so the first, low one was replaced
+        runCatching { notifications.deleteNotificationChannel("run") }
     }
 
     companion object {
-        const val CHANNEL_RUN = "run"
+        const val CHANNEL_RUN = "run_live"
 
         /** Outlives screens and the run service: used for uploads. */
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

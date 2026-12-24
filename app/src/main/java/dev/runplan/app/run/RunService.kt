@@ -15,6 +15,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
@@ -32,7 +33,7 @@ import dev.runplan.app.data.RunRecord
 import dev.runplan.core.Cue
 import dev.runplan.core.CustomWorkout
 import dev.runplan.core.Dates
-import dev.runplan.core.Fmt
+import dev.runplan.core.Glance
 import dev.runplan.core.Odometer
 import dev.runplan.core.RunEngine
 import dev.runplan.core.RunStep
@@ -162,7 +163,7 @@ class RunService : LifecycleService() {
         phase = RunPhase.READY
         odo.pause()   // keep listening for a fix, but don't count distance until START
 
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Getting GPS", "Tap to open"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(Glance("Getting GPS", "Tap to open", "GPS", Double.NaN)), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RunPlan:run").apply { acquire(6 * 60 * 60 * 1000L) }
         sensorManager = getSystemService(SensorManager::class.java)?.also { sm ->
@@ -305,9 +306,10 @@ class RunService : LifecycleService() {
         }) else st
         RunSession.update { it.copy(phase = phase, state = shown) }
         watch.send(shown)
-        val title = if (phase == RunPhase.READY) shown.stepLabel else "${st.stepLabel}  ${Fmt.pace(st.pace)}/km"
-        val text = "${Fmt.duration(st.elapsedSec)}   ${Fmt.km(st.distanceM)} km"
-        notify(title, text)
+        notify(
+            if (phase == RunPhase.READY) Glance(shown.stepLabel, st.title, if (countdown > 0) "$countdown" else "Ready", Double.NaN)
+            else Glance.of(st),
+        )
     }
 
     /** The run as it stands, without ending it. */
@@ -396,30 +398,44 @@ class RunService : LifecycleService() {
         }
     }
 
-    private fun notification(title: String, text: String): Notification {
+    /**
+     * The run on the lock screen and in the notification shade. It asks to be a Live Update (Android 16),
+     * which puts it in Samsung's Now Bar beside the music and in a status-bar chip. For that it must
+     * stay a plain ongoing notification with a title: no custom layout and no group.
+     */
+    private fun notification(g: Glance): Notification {
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_RUN, true)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, RunPlanApp.CHANNEL_RUN)
+        val builder = NotificationCompat.Builder(this, RunPlanApp.CHANNEL_RUN)
             .setSmallIcon(R.drawable.ic_stat_run)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(g.title)
+            .setContentText(g.text)
+            .setShortCriticalText(g.chip)
+            .setRequestPromotedOngoing(true)
+            .apply { if (g.progress.isFinite()) setProgress(1000, (g.progress * 1000).toInt(), false) }
+            // readable without unlocking, even when the phone hides other apps' content
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setShowWhen(false)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+            .setColor(ContextCompat.getColor(this, R.color.signal))
+        val plain = builder.build()
+        // The first Android 16 release only accepts Live Updates with a colour fill; later ones refuse
+        // them with one. So ask the phone, and fill it only if the plain one doesn't qualify.
+        return if (Build.VERSION.SDK_INT >= 36 && !plain.hasPromotableCharacteristics()) builder.setColorized(true).build() else plain
     }
 
     @SuppressLint("MissingPermission")
-    private fun notify(title: String, text: String) {
+    private fun notify(g: Glance) {
         runCatching {
-            androidx.core.app.NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification(title, text))
+            androidx.core.app.NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification(g))
         }
     }
 
