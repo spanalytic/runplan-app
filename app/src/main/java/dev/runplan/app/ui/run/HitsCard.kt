@@ -1,19 +1,21 @@
 package dev.runplan.app.ui.run
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +33,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.runplan.app.ui.components.Card
@@ -45,75 +59,78 @@ import dev.runplan.core.RunStep
 import dev.runplan.core.StepResult
 import kotlin.math.abs
 
-/** Room on the left for "quicker" and "slower". */
-private val Gutter = 46.dp
+/** Room at each end of a line, so a dot at the very end isn't cut off. */
+private val Inset = 8.dp
+/** More parts than this start folded to the first [FOLDED]. */
+private const val MOST = 12
+private const val FOLDED = 10
 
 /**
- * Each part run at a target pace as a dot against its target band: higher is quicker, a tick when
- * it was on target or ahead, amber when it was slower. Tap a dot for the numbers.
+ * Each part run at a target pace on its own line from slower to quicker, over a green stripe that is
+ * the target, with its pace and a tick when it was on target or ahead. Tap a line for the numbers.
  */
 @Composable
 fun HitsCard(parts: List<StepResult>, isRace: Boolean) {
     var picked by remember(parts) { mutableStateOf<Int?>(null) }
-    // results allow a little either side of the target, so the band drawn does too
-    val half = parts.maxOf { (it.slow - it.fast) / 2 } + StepResult.GRACE
-    val span = maxOf(parts.maxOf { abs(AfterRun.offTarget(it)) } + 2, half * 2, 14.0)
-    val height = if (parts.size == 1) 84.dp else 128.dp
-    val dot = if (parts.size <= 8) 30.dp else 22.dp
-    val same = parts.all { Fmt.band(it.fast, it.slow) == Fmt.band(parts[0].fast, parts[0].slow) }
+    var all by remember(parts) { mutableStateOf(parts.size <= MOST) }
+    val line = remember(parts) { AfterRun.TargetLine(parts) }
+    val shown = if (all) parts else parts.take(FOLDED)
+    // one stripe down the card, unless some targets are wider than others
+    val joined = parts.all { line.band(it).let { b -> abs(b.start - line.band(parts[0]).start) < 0.002 } }
+    val size = if (parts.size <= 6) 21.sp else 18.sp
+    // the columns either side of the lines grow with the phone's text size
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val rowHeight = maxOf(if (parts.size <= 6) 34.dp else 28.dp, 26.dp * scale)
+    val left = if (parts.size == 1) 0.dp else (if (isRace) 42.dp else 22.dp) * scale
+    // targets that change from part to part (a race speeds up) are given beside each line instead of over the stripe
+    val own = if (line.target != null) 0.dp else (if (isRace) 38.dp else 66.dp) * scale
+    val right = (if (parts.any { it.pace >= 599.5 }) 58.dp else 46.dp) * scale
+
     Card {
         CardTitle(if (isRace) "Your race" else AfterRun.title(parts)) {
-            Text(
-                if (isRace) "against the plan" else if (same) "Target ${Fmt.band(parts[0].fast, parts[0].slow)}" else "against target",
-                style = MaterialTheme.typography.titleSmall, color = Palette.GoodText,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(Palette.GoodSoft))
+                Text(if (isRace) "race plan" else "target", style = MaterialTheme.typography.titleSmall, color = Palette.GoodText)
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().height(height)) {
-            val band = height * (half / span).toFloat()
-            Box(Modifier.align(Alignment.Center).padding(start = Gutter).fillMaxWidth().height(band).clip(RoundedCornerShape(10.dp)).background(Palette.GoodSoft))
-            Text("quicker", style = MaterialTheme.typography.labelSmall, color = Palette.Slate, modifier = Modifier.align(Alignment.TopStart))
-            Text("slower", style = MaterialTheme.typography.labelSmall, color = Palette.Slate, modifier = Modifier.align(Alignment.BottomStart))
-            Row(Modifier.fillMaxWidth().padding(start = Gutter)) {
-                parts.forEachIndexed { i, p ->
-                    val ok = p.onOrAhead == true
-                    val y = (height - dot) / 2 * (AfterRun.offTarget(p) / span).toFloat().coerceIn(-1f, 1f)
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .clickable(remember { MutableInteractionSource() }, indication = null) { picked = if (picked == i) null else i }
-                            .clearAndSetSemantics { contentDescription = "${name(p)}, ${Fmt.pace(p.pace)} per kilometre, ${if (ok) "on target" else "slower than target"}" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.offset(y = y).size(dot).clip(CircleShape).background(if (ok) Palette.Good else Palette.Amber)
-                                .then(if (picked == i) Modifier.border(3.dp, Palette.Ink, CircleShape) else Modifier),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(if (ok) Icons.Filled.Check else Icons.Filled.PriorityHigh, contentDescription = null, tint = Color.White, modifier = Modifier.size(dot * 0.6f)) }
-                    }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.width(left))
+            if (own > 0.dp) Text(if (isRace) "plan" else "target", style = MaterialTheme.typography.labelSmall, color = Palette.GoodText, maxLines = 1, softWrap = false, modifier = Modifier.width(own))
+            LineHeader(line, parts[0], Modifier.weight(1f))
+            Spacer(Modifier.width(right + 22.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        shown.forEachIndexed { i, p ->
+            val ok = p.onOrAhead == true
+            val said = "${name(p)}, ${Fmt.pace(p.pace)} per kilometre, ${if (ok) "on target" else "slower than target"}"
+            fun tap() { picked = if (picked == i) null else i }
+            Row(
+                Modifier.fillMaxWidth().height(rowHeight)
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { tap() }
+                    .clearAndSetSemantics { contentDescription = said; onClick("Show the numbers") { tap(); true } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (parts.size > 1) Text(
+                    if (isRace) kilometre(p) else "${i + 1}",
+                    style = MaterialTheme.typography.labelMedium, color = if (picked == i) Palette.Ink else Palette.Slate, maxLines = 1, softWrap = false, modifier = Modifier.width(left),
+                )
+                if (own > 0.dp) Text(
+                    if (isRace) Fmt.pace((p.fast + p.slow) / 2) else Fmt.band(p.fast, p.slow),
+                    style = if (isRace) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall, color = Palette.GoodText, maxLines = 1, softWrap = false, modifier = Modifier.width(own),
+                )
+                TargetRow(line, p, ok, first = i == 0 || !joined, last = i == shown.lastIndex || !joined, picked = picked == i, Modifier.weight(1f).fillMaxHeight())
+                Text(
+                    Fmt.pace(p.pace), style = MaterialTheme.typography.headlineSmall, fontSize = size, color = if (ok) Palette.Ink else Palette.WarnText,
+                    maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.width(right),
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(16.dp).clip(CircleShape).background(if (ok) Palette.Good else Palette.Amber), contentAlignment = Alignment.Center) {
+                    Icon(if (ok) Icons.Filled.Check else Icons.Filled.PriorityHigh, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
                 }
             }
         }
-        if (parts.size <= 10) {
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth().padding(start = Gutter)) {
-                parts.forEach { p ->
-                    Text(
-                        Fmt.pace(p.pace), style = MaterialTheme.typography.headlineSmall, fontSize = if (parts.size <= 6) 22.sp else 16.sp,
-                        color = if (p.onOrAhead == true) Palette.Ink else Palette.WarnText, maxLines = 1, softWrap = false,
-                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            if (isRace) Row(Modifier.fillMaxWidth().padding(start = Gutter)) {
-                parts.forEach { p ->
-                    Text(
-                        p.label.removePrefix("Kilometre ").removePrefix("To ").let { if (it.endsWith("km")) it else "$it km" },
-                        style = MaterialTheme.typography.labelSmall, color = Palette.Slate, maxLines = 1, softWrap = false,
-                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
+        if (!all) TextButton(onClick = { all = true }, contentPadding = PaddingValues(0.dp)) { Text("Show all ${parts.size}") }
         picked?.let { i ->
             val p = parts[i]
             Spacer(Modifier.height(10.dp))
@@ -125,5 +142,71 @@ fun HitsCard(parts: List<StepResult>, isRace: Boolean) {
         }
     }
 }
+
+/** One part: the line, its piece of the green stripe and the dot. */
+@Composable
+private fun TargetRow(line: AfterRun.TargetLine, p: StepResult, ok: Boolean, first: Boolean, last: Boolean, picked: Boolean, modifier: Modifier) {
+    Canvas(modifier) {
+        val pad = Inset.toPx()
+        fun x(at: Double) = pad + at.toFloat() * (size.width - 2 * pad)
+        val band = line.band(p)
+        val gap = if (first && last) 2.dp.toPx() else 0f
+        val top = if (first) CornerRadius(8.dp.toPx()) else CornerRadius.Zero
+        val end = if (last) CornerRadius(8.dp.toPx()) else CornerRadius.Zero
+        drawPath(Path().apply { addRoundRect(RoundRect(Rect(Offset(x(band.start), gap), Size(x(band.endInclusive) - x(band.start), size.height - 2 * gap)), top, top, end, end)) }, Palette.GoodSoft)
+        val y = size.height / 2
+        drawLine(Palette.Slate.copy(alpha = if (picked) 0.45f else 0.18f), Offset(1.dp.toPx(), y), Offset(size.width - 1.dp.toPx(), y), 2.dp.toPx(), StrokeCap.Round)
+        val dot = Offset(x(line.at(p)), y)
+        drawCircle(Color.White, 7.5.dp.toPx(), dot)
+        drawCircle(if (ok) Palette.Good else Palette.Amber, 5.5.dp.toPx(), dot)
+    }
+}
+
+/**
+ * "slower 5:24 5:14 quicker" over the lines, each time over its end of the green stripe. The words
+ * move to a row above when large text leaves no room beside the times.
+ */
+@Composable
+private fun LineHeader(line: AfterRun.TargetLine, any: StepResult, modifier: Modifier) {
+    val target = line.target
+    Layout(
+        modifier = modifier,
+        content = {
+            Text("slower", style = MaterialTheme.typography.labelSmall, color = Palette.Slate, maxLines = 1, softWrap = false)
+            Text("quicker", style = MaterialTheme.typography.labelSmall, color = Palette.Slate, maxLines = 1, softWrap = false)
+            if (target != null) listOf(target.slow, target.fast).forEach {
+                Text(Fmt.pace(it), style = MaterialTheme.typography.headlineSmall, fontSize = 17.sp, lineHeight = 20.sp, color = Palette.GoodText, maxLines = 1, softWrap = false)
+            }
+        },
+    ) { ms, c ->
+        val ps = ms.map { it.measure(Constraints()) }
+        val (slower, quicker) = ps
+        val w = c.maxWidth
+        val gap = 6.dp.roundToPx()
+        // very large text: "quicker" drops below "slower" rather than running into it
+        val drop = if (slower.width + gap + quicker.width > w) slower.height else 0
+        val words = drop + maxOf(slower.height, quicker.height)
+        if (ps.size < 4) return@Layout layout(w, words) { slower.place(0, 0); quicker.place(w - quicker.width, drop) }
+        val (slow, fast) = ps.drop(2)
+        val pad = Inset.toPx()
+        fun x(at: Double) = pad + at.toFloat() * (w - 2 * pad)
+        val band = line.band(any)
+        // centred over the stripe's ends, but never touching each other
+        val mid = (x(band.start) + x(band.endInclusive)) / 2
+        val slowX = minOf(x(band.start) - slow.width / 2f, mid - gap / 2f - slow.width).toInt()
+        val fastX = maxOf(x(band.endInclusive) - fast.width / 2f, mid + gap / 2f).toInt()
+        val beside = slower.width + gap <= slowX && fastX + fast.width + gap <= w - quicker.width
+        val times = maxOf(slow.height, fast.height)
+        val timesY = if (beside) 0 else words + 2.dp.roundToPx()
+        layout(w, timesY + times) {
+            val wordsY = if (beside) (times - words) / 2 + 1.dp.roundToPx() else 0
+            slower.place(0, wordsY); quicker.place(w - quicker.width, wordsY + drop)
+            slow.place(slowX, timesY); fast.place(fastX, timesY)
+        }
+    }
+}
+
+/** "3 km" for a race's third kilometre, "15 km" for the 5 km up to there. */
+private fun kilometre(p: StepResult) = p.label.removePrefix("Kilometre ").removePrefix("To ").let { if (it.endsWith("km")) it else "$it km" }
 
 private fun name(p: StepResult) = RunStep.shown(p.label)

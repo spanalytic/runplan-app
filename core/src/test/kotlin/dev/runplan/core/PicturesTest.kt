@@ -169,6 +169,26 @@ class PicturesTest {
         assertNull(AfterRun.verdict(listOf(step("Free run", "", Double.NaN, Double.NaN, 1800.0, 360.0))))
     }
 
+    @Test fun targetLinePutsQuickerToTheRight() {
+        val parts = AfterRun.hardParts(intervals(319.0, 313.0, 325.0, 324.0))
+        val line = AfterRun.TargetLine(parts)
+        val band = line.band(parts[0])
+        assertEquals("5:14–5:24", line.target?.let { Fmt.band(it.fast, it.slow) })
+        assertEquals(0.5, line.at(parts[0]), 1e-6)
+        assertTrue(line.at(parts[1]) > band.endInclusive, "a second quicker than the target is just past its quick end")
+        assertTrue(line.at(parts[2]) < band.start, "a second slower is just short of its slow end")
+        assertEquals(band.start, line.at(parts[3]), 1e-6)
+        // one very slow part goes to the end instead of squashing the target
+        val far = AfterRun.hardParts(intervals(319.0, 420.0))
+        val wide = AfterRun.TargetLine(far)
+        assertEquals(0.0, wide.at(far[1]))
+        assertTrue(wide.band(far[0]).let { it.endInclusive - it.start } >= 0.19)
+        // targets that differ line up on their middles, with no one target to name
+        val mixed = AfterRun.TargetLine(listOf(step("1", "I", 314.0, 324.0, 300.0, 319.0), step("2", "T", 342.0, 352.0, 300.0, 347.0)))
+        assertNull(mixed.target)
+        assertEquals(0.5, mixed.at(step("2", "T", 342.0, 352.0, 300.0, 347.0)), 1e-6)
+    }
+
     @Test fun highlightsCompareWithEarlierRuns() {
         fun facts(t: Long, km: Double, steps: List<StepResult>, vararg e: Pair<String, Double>) = RunFacts("Intervals", t, km * 1000, steps,
             e.map { (l, s) -> Effort(l, Analytics.EFFORTS.first { it.first == l }.second, s) })

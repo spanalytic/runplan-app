@@ -38,6 +38,24 @@ object AfterRun {
     /** Seconds per km slower (positive) or quicker (negative) than the middle of the part's target. */
     fun offTarget(p: StepResult): Double = p.pace - (p.fast + p.slow) / 2
 
+    /**
+     * A line from slower (0) to quicker (1) that every part is drawn on, with the middle of its own
+     * target at the centre. It never gets so wide that the target shrinks to nothing: a part a long
+     * way off sits at the end.
+     */
+    class TargetLine(parts: List<StepResult>) {
+        private val reach = parts.maxOf { (it.slow - it.fast) / 2 }.let { half ->
+            parts.maxOf { abs(offTarget(it)) }.coerceIn(half + 8, half + 20)
+        }
+        /** The target, when every part had the same one. */
+        val target: StepResult? = parts[0].takeIf { a -> parts.all { Fmt.band(it.fast, it.slow) == Fmt.band(a.fast, a.slow) } }
+
+        fun at(p: StepResult): Double = (0.5 - offTarget(p) / reach / 2).coerceIn(0.0, 1.0)
+
+        /** Where the part's target starts (its slow end) and stops (its quick end). */
+        fun band(p: StepResult): ClosedFloatingPointRange<Double> = ((p.slow - p.fast) / 4 / reach).let { 0.5 - it..0.5 + it }
+    }
+
     /** "4 of 4 on target", or for a run with only easy running, whether it stayed easy. Null with nothing to judge. */
     fun verdict(steps: List<StepResult>): WeekChip? {
         val hard = hardParts(steps)
