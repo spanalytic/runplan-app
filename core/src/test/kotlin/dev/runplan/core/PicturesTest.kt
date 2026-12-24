@@ -178,6 +178,11 @@ class PicturesTest {
         assertTrue(line.at(parts[1]) > band.endInclusive, "a second quicker than the target is just past its quick end")
         assertTrue(line.at(parts[2]) < band.start, "a second slower is just short of its slow end")
         assertEquals(band.start, line.at(parts[3]), 1e-6)
+        // the dots just off the target sit in the allowance, exactly where the result says they still hit it
+        for (pace in listOf(309.0, 310.9, 311.1, 313.0, 319.0, 325.0, 326.9, 327.1, 329.0)) {
+            val p = AfterRun.hardParts(intervals(pace))[0]
+            assertEquals(p.hit, line.at(p) in line.allowed(p), "at $pace")
+        }
         // one very slow part goes to the end instead of squashing the target
         val far = AfterRun.hardParts(intervals(319.0, 420.0))
         val wide = AfterRun.TargetLine(far)

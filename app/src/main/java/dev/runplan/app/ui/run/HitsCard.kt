@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +60,8 @@ import dev.runplan.core.RunStep
 import dev.runplan.core.StepResult
 import kotlin.math.abs
 
+/** The target itself; the few seconds either side that still count are drawn in the paler [Palette.GoodSoft]. */
+private val Target = Color(0xFFC3E5D6)
 /** Room at each end of a line, so a dot at the very end isn't cut off. */
 private val Inset = 8.dp
 /** More parts than this start folded to the first [FOLDED]. */
@@ -67,7 +70,9 @@ private const val FOLDED = 10
 
 /**
  * Each part run at a target pace on its own line from slower to quicker, over a green stripe that is
- * the target, with its pace and a tick when it was on target or ahead. Tap a line for the numbers.
+ * the target, with its pace and a tick when it was on target, an arrow when it was quicker (which
+ * counts too) or an amber mark when it was slower. Paler edges on the stripe are the few seconds that
+ * still count, so a ticked dot is always on green. Tap a line for the numbers.
  */
 @Composable
 fun HitsCard(parts: List<StepResult>, isRace: Boolean) {
@@ -89,7 +94,7 @@ fun HitsCard(parts: List<StepResult>, isRace: Boolean) {
     Card {
         CardTitle(if (isRace) "Your race" else AfterRun.title(parts)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(Palette.GoodSoft))
+                Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(Target))
                 Text(if (isRace) "race plan" else "target", style = MaterialTheme.typography.titleSmall, color = Palette.GoodText)
             }
         }
@@ -103,7 +108,7 @@ fun HitsCard(parts: List<StepResult>, isRace: Boolean) {
         Spacer(Modifier.height(4.dp))
         shown.forEachIndexed { i, p ->
             val ok = p.onOrAhead == true
-            val said = "${name(p)}, ${Fmt.pace(p.pace)} per kilometre, ${if (ok) "on target" else "slower than target"}"
+            val said = "${name(p)}, ${Fmt.pace(p.pace)} per kilometre, ${if (p.hit == true) "on target" else if (ok) "quicker than target" else "slower than target"}"
             fun tap() { picked = if (picked == i) null else i }
             Row(
                 Modifier.fillMaxWidth().height(rowHeight)
@@ -126,8 +131,16 @@ fun HitsCard(parts: List<StepResult>, isRace: Boolean) {
                 )
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.size(16.dp).clip(CircleShape).background(if (ok) Palette.Good else Palette.Amber), contentAlignment = Alignment.Center) {
-                    Icon(if (ok) Icons.Filled.Check else Icons.Filled.PriorityHigh, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                    Icon(if (p.hit == true) Icons.Filled.Check else if (ok) Icons.Filled.KeyboardDoubleArrowRight else Icons.Filled.PriorityHigh, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
                 }
+            }
+        }
+        // only said when a dot sits there
+        if (shown.any { it.hit == true && line.at(it) !in line.band(it) }) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.padding(start = left), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(4.dp)).background(Palette.GoodSoft))
+                Text("within ${StepResult.GRACE.toInt()} seconds, still counts", style = MaterialTheme.typography.labelSmall, color = Palette.Slate)
             }
         }
         if (!all) TextButton(onClick = { all = true }, contentPadding = PaddingValues(0.dp)) { Text("Show all ${parts.size}") }
@@ -149,11 +162,14 @@ private fun TargetRow(line: AfterRun.TargetLine, p: StepResult, ok: Boolean, fir
     Canvas(modifier) {
         val pad = Inset.toPx()
         fun x(at: Double) = pad + at.toFloat() * (size.width - 2 * pad)
-        val band = line.band(p)
         val gap = if (first && last) 2.dp.toPx() else 0f
         val top = if (first) CornerRadius(8.dp.toPx()) else CornerRadius.Zero
         val end = if (last) CornerRadius(8.dp.toPx()) else CornerRadius.Zero
-        drawPath(Path().apply { addRoundRect(RoundRect(Rect(Offset(x(band.start), gap), Size(x(band.endInclusive) - x(band.start), size.height - 2 * gap)), top, top, end, end)) }, Palette.GoodSoft)
+        fun stripe(r: ClosedFloatingPointRange<Double>, top: CornerRadius, end: CornerRadius, color: Color) = drawPath(
+            Path().apply { addRoundRect(RoundRect(Rect(Offset(x(r.start), gap), Size(x(r.endInclusive) - x(r.start), size.height - 2 * gap)), top, top, end, end)) }, color,
+        )
+        stripe(line.allowed(p), top, end, Palette.GoodSoft)
+        stripe(line.band(p), CornerRadius.Zero, CornerRadius.Zero, Target)
         val y = size.height / 2
         drawLine(Palette.Slate.copy(alpha = if (picked) 0.45f else 0.18f), Offset(1.dp.toPx(), y), Offset(size.width - 1.dp.toPx(), y), 2.dp.toPx(), StrokeCap.Round)
         val dot = Offset(x(line.at(p)), y)

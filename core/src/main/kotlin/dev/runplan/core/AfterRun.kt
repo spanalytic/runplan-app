@@ -54,6 +54,9 @@ object AfterRun {
 
         /** Where the part's target starts (its slow end) and stops (its quick end). */
         fun band(p: StepResult): ClosedFloatingPointRange<Double> = ((p.slow - p.fast) / 4 / reach).let { 0.5 - it..0.5 + it }
+
+        /** The target with the allowance either side of it: inside here a part still counts as on target. */
+        fun allowed(p: StepResult): ClosedFloatingPointRange<Double> = (StepResult.GRACE / 2 / reach).let { band(p).start - it..band(p).endInclusive + it }
     }
 
     /** "4 of 4 on target", or for a run with only easy running, whether it stayed easy. Null with nothing to judge. */
