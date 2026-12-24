@@ -416,7 +416,14 @@ class RunService : LifecycleService() {
             .setContentText(g.text)
             .setShortCriticalText(g.chip)
             .setRequestPromotedOngoing(true)
-            .apply { if (g.progress.isFinite()) setProgress(1000, (g.progress * 1000).toInt(), false) }
+            // Not setProgress: a collapsed card then shows its bar in place of the pace and time line.
+            // Android 16's style keeps both lines and adds the bar when the card is opened. On older
+            // phones it falls back to setProgress, so they go without the bar.
+            .apply { if (Build.VERSION.SDK_INT >= 36 && g.progress.isFinite()) setStyle(
+                NotificationCompat.ProgressStyle()
+                    .addProgressSegment(NotificationCompat.ProgressStyle.Segment(1000).setColor(ContextCompat.getColor(this@RunService, R.color.signal)))
+                    .setProgress((g.progress * 1000).toInt()),
+            ) }
             // readable without unlocking, even when the phone hides other apps' content
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setShowWhen(false)
