@@ -1,5 +1,6 @@
 package dev.runplan.app.ui.home
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -61,7 +62,7 @@ fun HomeScreen(
             }
         },
     ) { pad ->
-        val m = Modifier.padding(pad)
+        val m = Modifier.padding(pad).consumeWindowInsets(pad)   // so the tabs don't leave room for the status bar twice
         when (tab) {
             0 -> PlanTab(m, openSession, openRun, startRun, buildWorkout, resumeRun, newPlan)
             1 -> RunsTab(m, openRun)

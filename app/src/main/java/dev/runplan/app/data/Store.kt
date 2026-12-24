@@ -1,10 +1,15 @@
 package dev.runplan.app.data
 
 import android.content.Context
+import dev.runplan.app.RunPlanApp
+import dev.runplan.app.ui.components.MapPictures
 import dev.runplan.core.Analytics
+import dev.runplan.core.RunFacts
 import dev.runplan.core.RunStat
 import dev.runplan.core.Distance
+import dev.runplan.core.Ease
 import dev.runplan.core.Effort
+import dev.runplan.core.Feel
 import dev.runplan.core.Fmt
 import dev.runplan.core.Goal
 import dev.runplan.core.Kept
@@ -16,6 +21,7 @@ import dev.runplan.core.Recovery
 import dev.runplan.core.Plan
 import dev.runplan.core.PlanBuilder
 import dev.runplan.core.Profile
+import dev.runplan.core.Sore
 import dev.runplan.core.StepResult
 import dev.runplan.core.Terrain
 import dev.runplan.core.TrackPoint
@@ -56,8 +62,14 @@ data class RunRecord(
     val sentToStrava: Boolean = false,
     val efforts: List<Effort>? = null,          // null until computed from the track
     val ascentM: Double = Double.NaN,
+    /** How the runner said it felt afterwards, null until they do. */
+    val feel: Feel? = null,
+    val sore: Set<Sore> = emptySet(),
+    /** They've answered the offer of an easier next session (either way), so don't ask again. */
+    val easeAnswered: Boolean = false,
 ) {
     val pace: Double get() = if (metres > 50) sec / (metres / 1000) else Double.NaN
+    val facts: RunFacts get() = RunFacts(title, startMs, metres, steps, efforts.orEmpty())
 }
 
 data class AppState(
@@ -73,6 +85,10 @@ data class AppState(
     val kept: Map<String, Workout> = emptyMap(),
     /** Milestones from earlier plans ("Finished your 5K plan"), kept when a new plan starts. */
     val pastMilestones: List<Milestone> = emptyList(),
+    /** Sessions made easier after a hard or sore run: workout id -> percent of the session kept. */
+    val eased: Map<String, Int> = emptyMap(),
+    /** Race-day kit list: ids ticked off. */
+    val raceKit: Set<String> = emptySet(),
 )
 
 /**
@@ -107,8 +123,12 @@ class Store(context: Context) {
 
     private fun buildPlan(p: Profile?): Plan? = p?.let { runCatching { PlanBuilder.build(it) }.getOrNull() }
 
-    /** The plan as shown: built from the profile, done sessions kept as they were, then moves. */
-    private fun shownPlan(s: AppState): Plan? = basePlan?.let { Moves.apply(Kept.apply(it, s.kept.values), s.moves) }
+    /**
+     * The plan as shown: built from the profile, sessions made easier, done sessions kept as they
+     * were (so an easier one isn't cut again), then moves.
+     */
+    private fun shownPlan(s: AppState): Plan? =
+        basePlan?.let { Moves.apply(Kept.apply(Ease.apply(it, s.eased), s.kept.values), s.moves) }
 
     @Synchronized
     fun update(f: (AppState) -> AppState) {
@@ -116,7 +136,7 @@ class Store(context: Context) {
         val new = keepDone(f(old))
         _state.value = new
         if (new.profile != old.profile) basePlan = buildPlan(new.profile)
-        if (new.profile != old.profile || new.moves != old.moves || new.kept != old.kept) _plan.value = shownPlan(new)
+        if (new.profile != old.profile || new.moves != old.moves || new.kept != old.kept || new.eased != old.eased) _plan.value = shownPlan(new)
         save(new)
     }
 
@@ -154,6 +174,23 @@ class Store(context: Context) {
         st.copy(moves = Moves.move(shown, st.moves, w, day))
     }
     fun setSettings(s: Settings) = update { it.copy(settings = s) }
+    fun tickKit(id: String, on: Boolean) = update { it.copy(raceKit = if (on) it.raceKit + id else it.raceKit - id) }
+
+    private fun updateRun(id: String, f: (RunRecord) -> RunRecord) = update { st -> st.copy(runs = st.runs.map { if (it.id == id) f(it) else it }) }
+    fun setFeel(runId: String, feel: Feel) = updateRun(runId) { it.copy(feel = feel) }
+    fun setSore(runId: String, sore: Set<Sore>) = updateRun(runId) { it.copy(sore = sore) }
+    /** Keep the plan as it is after a hard or sore run. */
+    fun declineEase(runId: String) = updateRun(runId) { it.copy(easeAnswered = true) }
+    /** Makes a session easier, keeping about [percent] of it. [runId] is the run that led to it. */
+    fun ease(runId: String, workoutId: String, percent: Int) = update { st ->
+        st.copy(
+            eased = st.eased + (workoutId to percent),
+            runs = st.runs.map { if (it.id == runId) it.copy(easeAnswered = true) else it },
+        )
+    }
+    /** Puts a session back to the plan's own version. */
+    fun undoEase(workoutId: String) = update { it.copy(eased = it.eased - workoutId) }
+
     /** Derived numbers for a track: best efforts and climb. */
     fun analyse(points: List<TrackPoint>): Pair<List<Effort>, Double> =
         Analytics.bestEfforts(points) to Analytics.ascent(points)
@@ -194,6 +231,7 @@ class Store(context: Context) {
 
     fun deleteRun(id: String) {
         File(tracks, "$id.csv").delete()
+        MapPictures.forget(RunPlanApp.instance, id)
         update { st ->
             val wid: String? = st.runs.firstOrNull { it.id == id }?.workoutId
             val stillDone = wid != null && st.runs.any { it.id != id && it.workoutId == wid }
@@ -204,7 +242,7 @@ class Store(context: Context) {
         }
     }
 
-    fun resetPlan() = update { it.copy(profile = null, done = emptySet(), moves = emptyMap(), kept = emptyMap()) }
+    fun resetPlan() = update { it.copy(profile = null, done = emptySet(), moves = emptyMap(), kept = emptyMap(), eased = emptyMap(), raceKit = emptySet()) }
 
     /**
      * Replaces the plan with one built from [p]. Runs stay; done flags and moves belong to the old
@@ -215,7 +253,7 @@ class Store(context: Context) {
         val finished = old?.takeIf { it.workouts.isNotEmpty() && it.workouts.all { w -> w.id in st.done } }
             ?.let { Milestone(Progress.finishedTitle(it), it.workouts.maxOf { w -> w.epochDay }) }
         st.copy(
-            profile = p, done = emptySet(), moves = emptyMap(), kept = emptyMap(),
+            profile = p, done = emptySet(), moves = emptyMap(), kept = emptyMap(), eased = emptyMap(), raceKit = emptySet(),
             pastMilestones = st.pastMilestones + listOfNotNull(finished),
         )
     }
@@ -419,6 +457,8 @@ class Store(context: Context) {
             put("pastMilestones", JSONArray().apply {
                 s.pastMilestones.forEach { put(JSONObject().put("title", it.title).put("epochDay", it.epochDay)) }
             })
+            put("eased", JSONObject().apply { s.eased.forEach { (id, percent) -> put(id, percent) } })
+            put("raceKit", JSONArray(s.raceKit.toList()))
             put("settings", JSONObject().apply {
                 put("voice", s.settings.voice)
                 put("paceAlerts", s.settings.paceAlerts)
@@ -442,6 +482,9 @@ class Store(context: Context) {
             put("stepStartsMs", JSONArray(r.stepStartsMs))
             put("sentToStrava", r.sentToStrava)
             put("ascentM", num(r.ascentM))
+            r.feel?.let { put("feel", it.name) }
+            if (r.sore.isNotEmpty()) put("sore", JSONArray(r.sore.map { it.name }))
+            if (r.easeAnswered) put("easeAnswered", true)
             r.efforts?.let { es ->
                 put("efforts", JSONArray().apply {
                     es.forEach { e -> put(JSONObject().put("label", e.label).put("metres", e.metres).put("sec", e.sec)) }
@@ -496,7 +539,9 @@ class Store(context: Context) {
                     runCatching { a.getJSONObject(i).let { Milestone(it.getString("title"), it.getLong("epochDay")) } }.getOrNull()
                 }
             } ?: emptyList()
-            return AppState(profile, done, settings, runs, o.optInt("analyticsVersion", 0), moves, kept, past)
+            val eased = o.optJSONObject("eased")?.let { m -> m.keys().asSequence().associateWith { m.getInt(it) } } ?: emptyMap()
+            val raceKit = o.optJSONArray("raceKit")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+            return AppState(profile, done, settings, runs, o.optInt("analyticsVersion", 0), moves, kept, past, eased, raceKit)
         }
 
         fun workoutToJson(w: Workout): JSONObject = JSONObject().apply {
@@ -573,6 +618,9 @@ class Store(context: Context) {
                 stepStartsMs = r.optJSONArray("stepStartsMs")?.let { sa -> (0 until sa.length()).map { j -> sa.getLong(j) } } ?: emptyList(),
                 sentToStrava = r.optBoolean("sentToStrava") || !r.isNull("stravaId"),
                 ascentM = if (r.isNull("ascentM")) Double.NaN else r.getDouble("ascentM"),
+                feel = Feel.entries.firstOrNull { it.name == r.optString("feel") },
+                sore = r.optJSONArray("sore")?.let { a -> (0 until a.length()).mapNotNull { i -> Sore.entries.firstOrNull { it.name == a.getString(i) } }.toSet() } ?: emptySet(),
+                easeAnswered = r.optBoolean("easeAnswered", false),
                 efforts = r.optJSONArray("efforts")?.let { ea ->
                     (0 until ea.length()).map { k ->
                         val e = ea.getJSONObject(k)

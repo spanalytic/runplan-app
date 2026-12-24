@@ -45,6 +45,7 @@ import dev.runplan.core.Fmt
 import dev.runplan.core.Moves
 import dev.runplan.core.Paces
 import dev.runplan.core.Repeat
+import dev.runplan.core.SessionType
 import dev.runplan.core.Single
 import dev.runplan.core.Step
 import dev.runplan.core.StepKind
@@ -69,7 +70,15 @@ fun SessionScreen(id: String, onBack: () -> Unit, startRun: (String?) -> Unit) {
         }
         val done = w.id in state.done
         val (km, min) = w.estimate(p)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        if (w.type == SessionType.RACE) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(horizontal = 4.dp)) {
+                    Text(w.date.format(date), style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
+                }
+                RaceDay(plan!!, state.raceKit)
+                Spacer(Modifier.height(20.dp))
+            }
+        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Text("${w.date.format(date)}, week ${w.week}, ${w.phase.label.lowercase()}", style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
             Text(w.type.label, style = MaterialTheme.typography.displayMedium)
             if (w.moved) Text(movedNote(w), style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
@@ -81,6 +90,11 @@ fun SessionScreen(id: String, onBack: () -> Unit, startRun: (String?) -> Unit) {
             if (w.note.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(w.note, style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
+            }
+            if (!done && w.id in state.eased) {
+                TextButton(onClick = { RunPlanApp.store.undoEase(w.id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("Put back the planned session")
+                }
             }
             Spacer(Modifier.height(24.dp))
             WorkoutShape(bars(w, p), height = 96.dp)

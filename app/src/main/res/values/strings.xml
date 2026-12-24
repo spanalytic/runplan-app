@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">RunPlan</string>
+    <string name="widget_start">Start workout</string>
+    <string name="widget_next">Next workout</string>
+    <string name="widget_next_about">Your next session, with a button to start it</string>
+    <string name="widget_countdown">Days to race day</string>
+    <string name="widget_countdown_about">Days left, and how much of your plan is done</string>
+    <string name="widget_week">This week</string>
+    <string name="widget_week_about">How far you\'ve run this week, and what\'s left</string>
 </resources>

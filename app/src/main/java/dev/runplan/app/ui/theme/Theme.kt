@@ -24,6 +24,20 @@ object Palette {
     val Amber = Color(0xFFE2A93B)
     val Good = Color(0xFF3F9C7A)
 
+    /** Light fills behind chips and empty blocks, and the text that goes on them. */
+    val Soft = Color(0xFFE6EAEF)
+    val GoodSoft = Color(0xFFE3F3EC)
+    val GoodText = Color(0xFF1F6B4E)
+    val WarnSoft = Color(0xFFFBEBD0)
+    val WarnText = Color(0xFF8A5A00)
+    val BlueSoft = Color(0xFFE8EEFF)
+    val BlueText = Color(0xFF1A3FB8)
+
+    /** The run screen's dial, on its dark background: lit parts and their words. */
+    val DialSlow = Color(0xFFE2A93B)
+    val DialOn = Color(0xFF4FBF95)
+    val DialFast = Color(0xFF6E92FF)
+
     /**
      * Zone colours, validated for colour-blind separation and normal-vision distance
      * (dataviz validator, light surface). M and HM share a hue: a plan uses one or the other.
@@ -53,12 +67,11 @@ object Palette {
         null -> 0.22f
     }
 
-    /** Full-bleed background of the run screen. */
-    fun field(s: PaceStatus): Pair<Color, Color> = when (s) {
-        PaceStatus.SLOW -> Amber to Ink
-        PaceStatus.FAST -> Signal to Color.White
-        PaceStatus.IN_BAND -> Ink to Color.White
-        PaceStatus.NONE -> Ink to Color.White
+    /** Background of the run screen: dark, tinted amber when too slow and blue when too fast, so it shows at a glance. */
+    fun field(s: PaceStatus): Color = when (s) {
+        PaceStatus.SLOW -> Color(0xFF4A3510)
+        PaceStatus.FAST -> Color(0xFF16307F)
+        PaceStatus.IN_BAND, PaceStatus.NONE -> Ink
     }
 }
 

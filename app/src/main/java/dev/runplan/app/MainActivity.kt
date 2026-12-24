@@ -40,21 +40,28 @@ import dev.runplan.app.ui.theme.RunPlanTheme
 
 class MainActivity : ComponentActivity() {
     private val openRun = mutableStateOf(0)
+    /** The session a widget's start button asked for, until it has been started. */
+    private val startWorkout = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (intent?.getBooleanExtra(EXTRA_OPEN_RUN, false) == true) openRun.value++
-        setContent { RunPlanTheme { AppRoot(openRun.value) } }
+        // not when the app is brought back from the recent apps list, which repeats the old request
+        if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) startWorkout.value = intent?.getStringExtra(EXTRA_START_WORKOUT)
+        setContent { RunPlanTheme { AppRoot(openRun.value, startWorkout.value) { startWorkout.value = null } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_RUN, false)) openRun.value++
+        intent.getStringExtra(EXTRA_START_WORKOUT)?.let { startWorkout.value = it }
     }
 
     companion object {
         const val EXTRA_OPEN_RUN = "openRun"
+        /** From the "next workout" widget: the id of the session to get ready. */
+        const val EXTRA_START_WORKOUT = "startWorkout"
     }
 }
 
@@ -74,7 +81,7 @@ object Routes {
 }
 
 @Composable
-private fun AppRoot(openRunSignal: Int) {
+private fun AppRoot(openRunSignal: Int, startWorkout: String?, started: () -> Unit) {
     val nav = rememberNavController()
     val state by RunPlanApp.store.state.collectAsStateWithLifecycle()
     val session by RunSession.view.collectAsStateWithLifecycle()
@@ -91,6 +98,17 @@ private fun AppRoot(openRunSignal: Int) {
 
     LaunchedEffect(openRunSignal) {
         if (openRunSignal > 0 && runActive && nav.currentDestination?.route != Routes.RUN) nav.navigate(Routes.RUN)
+    }
+
+    LaunchedEffect(startWorkout) {
+        val id = startWorkout ?: return@LaunchedEffect
+        started()
+        // a widget can be behind the times: only today's session, and never over a run under way
+        val w = RunPlanApp.store.plan.value?.find(id)
+        when {
+            runActive -> if (nav.currentDestination?.route != Routes.RUN) nav.navigate(Routes.RUN)
+            w != null && w.epochDay == java.time.LocalDate.now().toEpochDay() && id !in state.done -> startRun(id)
+        }
     }
 
     NavHost(nav, startDestination = start) {

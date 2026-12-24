@@ -1,5 +1,13 @@
 package dev.runplan.app.ui.home
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import dev.runplan.app.ui.components.rememberToday
+import dev.runplan.app.widget.HomeWidgets
+import dev.runplan.app.widget.WidgetArt
+import dev.runplan.app.widget.WidgetKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,6 +121,8 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
         }
         Toggle("Kilometre splits", "Announced on easy runs, long runs and long steps", state.settings.splits) { store.setSettings(state.settings.copy(splits = it)) }
 
+        WidgetGallery()
+
         Section("Strava")
         Text(
             "Open a run and tap Upload to Strava. RunPlan saves it to Downloads as a TCX, with each step as a lap, " +
@@ -146,6 +156,35 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
         confirmButton = { TextButton(onClick = { confirmNew = false; newPlan() }) { Text("Start new plan") } },
         dismissButton = { TextButton(onClick = { confirmNew = false }) { Text("Keep this plan") } },
     )
+}
+
+/** The home screen widgets as they'd look now; tapping one adds it. */
+@Composable
+private fun WidgetGallery() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (!remember { HomeWidgets.canAdd(ctx) }) return
+    val state by RunPlanApp.store.state.collectAsStateWithLifecycle()
+    val plan by RunPlanApp.store.plan.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val views = remember(state, plan, today) { WidgetArt(ctx).let { art -> WidgetKind.entries.associateWith { art.view(it, state, plan, today) } } }
+    Section("Home screen widgets")
+    Text("Tap one to add it to your home screen.", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
+    Spacer(Modifier.height(12.dp))
+    @Composable
+    fun Sample(kind: WidgetKind, modifier: Modifier) {
+        val v = views.getValue(kind)
+        Image(
+            v.picture.asImageBitmap(), contentDescription = "Add the ${kind.title} widget", contentScale = ContentScale.Fit,
+            modifier = modifier.aspectRatio(kind.widthDp / kind.heightDp.toFloat()).clip(RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.surface).clickable { HomeWidgets.add(ctx, kind) },
+        )
+    }
+    Sample(WidgetKind.NEXT, Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Sample(WidgetKind.COUNTDOWN, Modifier.weight(1f))
+        Sample(WidgetKind.WEEK, Modifier.weight(1f))
+    }
 }
 
 @Composable

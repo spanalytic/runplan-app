@@ -60,6 +60,9 @@ data class RunStep(
         const val HILL_CODE = "H"
         const val WALK_CODE = "W"
         const val TO_HILL = "To the hill"
+        /** A step's name for the screen: "Rep 2 of 5" is stored, "Interval 2 of 5" is shown, as the voice says it. */
+        fun shown(label: String): String = if (label.startsWith("Rep ")) "Interval " + label.removePrefix("Rep ") else label
+
         /** The open wait between a race's warm-up and the race; it ends when you tap Continue. */
         const val READY_TO_RACE = "Ready to race"
 
@@ -141,7 +144,8 @@ sealed interface Cue {
     /** Halfway through a step of 2 minutes or more, with the pace so far. */
     data class Halfway(val pace: Double, val step: RunStep) : Cue
     data class PaceAlert(val tooSlow: Boolean, val pace: Double, val step: RunStep) : Cue
-    data class Split(val km: Int, val secPerKm: Double) : Cue
+    /** [live] is set in a race: the finish time the runner is on for. */
+    data class Split(val km: Int, val secPerKm: Double, val live: RaceLive? = null) : Cue
     /**
      * The run is over. [lastLap] is the final step's result, null when the workout was a single
      * step (the summary already says it). [onTarget] of [targeted] paced steps were on or ahead of target.
@@ -206,7 +210,7 @@ sealed interface Cue {
             else -> (if (tooSlow) "Speed up" else "Slow down") +
                 ", you're at ${spokenPace(pace)} and the target is ${spokenPace((step.fast + step.slow) / 2)}."
         }
-        is Split -> "Kilometre $km in ${spokenPace(secPerKm)}."
+        is Split -> "Kilometre $km in ${spokenPace(secPerKm)}." + (live?.let { " " + spokenLive(it) } ?: "")
         is Finished -> buildString {
             append("Workout complete, good job.")
             lastLap?.let { append(' ').append(spokenResult(it)) }
@@ -298,6 +302,16 @@ sealed interface Cue {
             }
         }
 
+        /** "You're on for 26 58, 7 seconds ahead." */
+        fun spokenLive(l: RaceLive): String {
+            val off = Math.round(kotlin.math.abs(l.aheadSec))
+            val finish = Math.round(l.finishSec).toDouble()
+            // hours and minutes are enough for a long race
+            val time = if (finish < 3600) spokenPace(finish) else spokenDuration(Math.round(finish / 60) * 60.0)
+            return "You're on for $time, " +
+                (if (off < RaceLive.ON_PLAN_SEC) "right on plan" else "${spokenDuration(off.toDouble())} ${if (l.aheadSec > 0) "ahead" else "behind"}") + "."
+        }
+
         fun spokenPace(s: Double): String {
             if (!s.isFinite()) return ""
             val r = Math.round(s)
@@ -347,11 +361,16 @@ data class RunState(
     val nextLabel: String,
     val gpsOk: Boolean,
     val lapPace: Double = Double.NaN,  // average pace so far in this step
+    val raceFinishSec: Double = Double.NaN,  // in a race: the finish time the runner is on for
+    val raceAheadSec: Double = Double.NaN,   // and how far ahead of the race plan (negative = behind)
 ) {
+    val race: RaceLive? get() = if (raceFinishSec.isFinite() && raceAheadSec.isFinite()) RaceLive(raceFinishSec, raceAheadSec) else null
+
     /** Compact wire format for the watch (no JSON dependency in core). */
     fun encode(): ByteArray = listOf(
         title, stepLabel, stepIndex, stepCount, zoneCode, fast, slow, pace, avgPace, status.name,
         stepRemaining, remainingIsDistance, stepProgress, elapsedSec, distanceM, paused, finished, nextLabel, gpsOk, lapPace,
+        raceFinishSec, raceAheadSec,
     ).joinToString(SEP) { it.toString().replace(SEP, " ") }.toByteArray(Charsets.UTF_8)
 
     companion object {
@@ -363,7 +382,10 @@ data class RunState(
                 f[0], f[1], f[2].toInt(), f[3].toInt(), f[4], f[5].toDouble(), f[6].toDouble(),
                 f[7].toDouble(), f[8].toDouble(), PaceStatus.valueOf(f[9]), f[10].toDouble(), f[11].toBoolean(),
                 f[12].toDouble(), f[13].toDouble(), f[14].toDouble(), f[15].toBoolean(), f[16].toBoolean(), f[17], f[18].toBoolean(),
-                f.getOrNull(19)?.toDoubleOrNull() ?: Double.NaN,   // older phones don't send it
+                // older phones don't send these
+                f.getOrNull(19)?.toDoubleOrNull() ?: Double.NaN,
+                f.getOrNull(20)?.toDoubleOrNull() ?: Double.NaN,
+                f.getOrNull(21)?.toDoubleOrNull() ?: Double.NaN,
             )
         }.getOrNull()
 
@@ -383,17 +405,22 @@ data class StepResult(
     val pace: Double get() = if (metres > 10) sec / (metres / 1000) else Double.NaN
     /** Ceiling only (easy): slow is +Inf in memory and NaN once stored, so test "not finite". */
     val capOnly: Boolean get() = fast.isFinite() && !slow.isFinite()
-    /** Inside the target band (3 s/km tolerance); for a ceiling, no faster than it. */
+    /** Inside the target band, with [GRACE] either side; for a ceiling, no faster than it. */
     val hit: Boolean? get() = when {
         !fast.isFinite() || !pace.isFinite() -> null
-        capOnly -> pace >= fast - 3
-        else -> pace in (fast - 3)..(slow + 3)
+        capOnly -> pace >= fast - GRACE
+        else -> pace in (fast - GRACE)..(slow + GRACE)
     }
     /** At target pace or faster; for a ceiling, kept under it. */
     val onOrAhead: Boolean? get() = when {
         !fast.isFinite() || !pace.isFinite() -> null
         capOnly -> hit
-        else -> pace <= slow + 3
+        else -> pace <= slow + GRACE
+    }
+
+    companion object {
+        /** Seconds per km a result can miss its target by and still count. */
+        const val GRACE = 3.0
     }
 }
 
@@ -427,6 +454,12 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
     val current: RunStep get() = steps[index]
     /** Race day (it waits for Continue before the race): km updates count from the start of each step. */
     private val isRace = steps.any { it.kind == StepKind.READY && it.isOpen }
+    private val raceStep: Int? = RacePlan.raceStep(steps)
+    /** How the race should be paced; null when this isn't race day. */
+    val racePlan: RacePlan? = raceStep?.let { RacePlan.of(steps[it]) }
+
+    /** While racing: the finish time the runner is on for. Null before the race and in its first moments. */
+    fun raceLive(): RaceLive? = if (!finished && index == raceStep) racePlan?.live(stepM(), stepSec()) else null
 
     fun start(): List<Cue> = listOf(Cue.StepStart(current, 0, steps.size, steps.getOrNull(1), null))
 
@@ -515,7 +548,9 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
         while (stepM() >= stepSplitKm * 1000.0) {
             val sec = (elapsedMs - stepSplitMs) / 1000.0
             stepSplitMs = elapsedMs
-            if (longStep && isRace) cues += Cue.Split(stepSplitKm, sec)
+            // at the finish line the summary follows, so the last kilometre doesn't say it too
+            val left = (current.metres ?: 0.0) - stepM()
+            if (longStep && isRace) cues += Cue.Split(stepSplitKm, sec, if (left > 100) raceLive() else null)
             stepSplitKm++
         }
 
@@ -649,6 +684,7 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
 
     fun state(paused: Boolean, gpsOk: Boolean): RunState {
         val st = current
+        val live = raceLive()
         val rem = if (finished) 0.0 else remaining()
         val total = st.metres ?: st.secs
         val progress = if (total != null && total > 0) min(1.0, max(0.0, 1 - rem / total)) else Double.NaN
@@ -673,6 +709,8 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
             nextLabel = if (finished) "" else nextLabel(index + 1),
             gpsOk = gpsOk,
             lapPace = if (finished) Double.NaN else lapPace(),
+            raceFinishSec = live?.finishSec ?: Double.NaN,
+            raceAheadSec = live?.aheadSec ?: Double.NaN,
         )
     }
 }

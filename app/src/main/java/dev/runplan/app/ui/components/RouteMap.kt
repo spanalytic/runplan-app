@@ -46,7 +46,7 @@ import kotlin.math.cos
  * Standard OpenStreetMap tiles (no API key), shown greyed and lightened so the
  * route colours carry the information.
  */
-private val Muted = ColorMatrixColorFilter(
+internal val Muted = ColorMatrixColorFilter(
     ColorMatrix().apply {
         setSaturation(0f)
         postConcat(ColorMatrix(floatArrayOf(
@@ -194,9 +194,9 @@ fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier = Modif
     )
 }
 
-/** Small route silhouette for lists (no tiles, no network). */
+/** The route on its own, with no map behind it (no tiles, no network). */
 @Composable
-fun RouteThumb(points: List<TrackPoint>, modifier: Modifier = Modifier, color: Color = Palette.Ink) {
+fun RouteThumb(points: List<TrackPoint>, modifier: Modifier = Modifier, color: Color = Palette.Ink, width: Dp = 2.dp) {
     Canvas(modifier) {
         if (points.size < 2) return@Canvas
         val lat0 = points.first().bestLat
@@ -214,6 +214,6 @@ fun RouteThumb(points: List<TrackPoint>, modifier: Modifier = Modifier, color: C
             val o = Offset((ox + (xs[i] - minX) * scale).toFloat(), (oy + (ys[i] - minY) * scale).toFloat())
             if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
         }
-        drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, color, style = Stroke(width = width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

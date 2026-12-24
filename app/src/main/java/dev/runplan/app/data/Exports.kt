@@ -32,13 +32,14 @@ object Exports {
     fun runsCsv(ctx: Context, runs: List<RunRecord>) {
         val f = File(dir(ctx), "runplan_runs.csv")
         f.bufferedWriter().use { w ->
-            w.write("date,title,workout_id,duration_sec,distance_km,avg_pace_sec_per_km,avg_pace,steps_on_target,steps_with_target\n")
+            w.write("date,title,workout_id,duration_sec,distance_km,avg_pace_sec_per_km,avg_pace,steps_on_target,steps_with_target,felt,sore\n")
             runs.sortedBy { it.startMs }.forEach { r ->
                 val targeted = r.steps.mapNotNull { it.hit }
                 w.write(listOf(
                     LocalDate.ofEpochDay(r.epochDay).toString(), csvCell(r.title), r.workoutId ?: "",
                     n(r.sec, 0), n(r.metres / 1000, 3), n(r.pace, 0), Fmt.pace(r.pace),
                     targeted.count { it }.toString(), targeted.size.toString(),
+                    r.feel?.label ?: "", csvCell(r.sore.joinToString(" ") { it.label }),
                 ).joinToString(",") + "\n")
             }
         }

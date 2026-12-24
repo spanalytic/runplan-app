@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -25,9 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +61,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlanApp
 import dev.runplan.app.data.Exports
 import dev.runplan.app.data.RunRecord
+import dev.runplan.app.ui.components.Card
+import dev.runplan.app.ui.components.CardTitle
+import dev.runplan.app.ui.components.Chip
 import dev.runplan.app.ui.components.ColumnChart
+import dev.runplan.app.ui.components.FillBar
 import dev.runplan.app.ui.components.LineChart
+import dev.runplan.app.ui.components.WeekStrip
 import dev.runplan.app.ui.components.WorkoutShape
 import dev.runplan.app.ui.components.bars
 import dev.runplan.app.ui.components.rememberToday
@@ -77,6 +79,7 @@ import dev.runplan.core.Fmt
 import dev.runplan.core.PaceVerdict
 import dev.runplan.core.Phase
 import dev.runplan.core.Plan
+import dev.runplan.core.PlanView
 import dev.runplan.core.Progress
 import dev.runplan.core.RunStat
 import dev.runplan.core.RunSummary
@@ -100,15 +103,6 @@ private val HeroPanel = Palette.Paper
 private val HeroTrack = Color(0xFFE6EAEF)
 private val HeroMuted = Palette.Slate
 private val HeroRing = Palette.Signal
-
-/** Light fills behind chips and empty blocks. */
-private val Soft = Color(0xFFE6EAEF)
-private val GoodSoft = Color(0xFFE3F3EC)
-private val GoodText = Color(0xFF1F6B4E)
-private val WarnSoft = Color(0xFFFBEBD0)
-private val WarnText = Color(0xFF8A5A00)
-private val BlueSoft = Color(0xFFE8EEFF)
-private val BlueText = Color(0xFF1A3FB8)
 
 /** Effort label -> the Distance used for plan paces. 1 km is too short to predict race times from. */
 private val effortDistance = mapOf(
@@ -166,60 +160,7 @@ fun ProgressTab(modifier: Modifier, openRun: (String) -> Unit, newPlan: () -> Un
     }
 }
 
-@Composable
-private fun Card(background: Color = MaterialTheme.colorScheme.surface, content: @Composable ColumnScope.() -> Unit) {
-    Spacer(Modifier.height(14.dp))
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(background).padding(18.dp),
-        content = content,
-    )
-}
-
-/** A card's title, with an optional chip or value on the right. */
-@Composable
-private fun CardTitle(title: String, right: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-        right()
-    }
-}
-
-/** A rounded bar filled to [fraction]. */
-@Composable
-private fun Bar(fraction: Float, track: Color = Soft, fill: Color = Palette.Signal, height: Dp = 10.dp) {
-    Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2)).background(track)) {
-        if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction.coerceIn(0.03f, 1f)).height(height).clip(RoundedCornerShape(height / 2)).background(fill))
-    }
-}
-
-/** A short label in a pill: green with a tick when good, amber when it needs a look, blue otherwise. */
-@Composable
-private fun Chip(text: String, good: Boolean?) {
-    val (bg, fg, dot) = when (good) {
-        true -> Triple(GoodSoft, GoodText, Palette.Good)
-        false -> Triple(WarnSoft, WarnText, Palette.Amber)
-        null -> Triple(BlueSoft, BlueText, Palette.Signal)
-    }
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(bg).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (good != null) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(dot), contentAlignment = Alignment.Center) {
-                Icon(if (good) Icons.Filled.Check else Icons.Filled.PriorityHigh, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-            }
-            Spacer(Modifier.width(6.dp))
-        } else {
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = fg)
-    }
-}
-
 private fun daysWord(n: Long) = if (n == 1L) "day" else "days"
-
-/** The most intense zone in a session, for its colour. */
-private fun keyZone(w: Workout): Zone? = w.flatSteps().map { it.shapeZone }.maxByOrNull { Palette.height(it) }
 
 /** A ring filled to [fraction], with words in the middle. */
 @Composable
@@ -273,7 +214,7 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
         }
         if (!s.finished) {
             Spacer(Modifier.height(18.dp))
-            WeekDots(plan, done, runs, today)
+            WeekStrip(remember(plan, done, runs, today) { PlanView.strip(plan, done, runs.map { it.epochDay }.toSet(), today) })
         }
         if (beginner) {
             val best = remember(runs) { Progress.longestNonStop(runs)?.first ?: 0.0 }
@@ -283,7 +224,7 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
                 Text("${(best / 60).roundToInt()} of 30 min", style = MaterialTheme.typography.titleSmall, color = HeroMuted)
             }
             Spacer(Modifier.height(8.dp))
-            Bar((best / 1800).toFloat(), track = HeroTrack, fill = HeroRing)
+            FillBar((best / 1800).toFloat(), track = HeroTrack, fill = HeroRing)
         }
         if (s.finished) {
             Spacer(Modifier.height(18.dp))
@@ -292,52 +233,6 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
             }
         }
         Progress.nextSession(plan, done, today)?.let { w -> NextSession(plan, w, today) }
-    }
-}
-
-/** Monday to Sunday of this week: a dot per day, coloured by session, ticked when done. */
-@Composable
-private fun WeekDots(plan: Plan, done: Set<String>, runs: List<RunSummary>, today: Long) {
-    val monday = Analytics.mondayOf(today)
-    val runDays = remember(runs) { runs.map { it.epochDay }.toSet() }
-    Row(Modifier.fillMaxWidth()) {
-        listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, letter ->
-            val day = monday + i
-            val w = plan.workouts.firstOrNull { it.epochDay == day }
-            val isToday = day == today
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    letter, style = MaterialTheme.typography.labelLarge,
-                    color = if (isToday) HeroText else HeroMuted,
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                )
-                Spacer(Modifier.height(6.dp))
-                val ran = day in runDays
-                val desc = when {
-                    w != null && w.id in done -> "${w.type.label}, done"
-                    w != null -> w.type.label
-                    ran -> "Run"
-                    else -> "Rest"
-                }
-                Box(
-                    Modifier.size(34.dp).semantics { contentDescription = desc },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val c = if (w != null) Palette.zone(keyZone(w)) else Color.Transparent
-                    when {
-                        w != null && w.id in done -> Box(Modifier.fillMaxSize().clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                        w != null -> Box(Modifier.fillMaxSize().border(3.dp, if (day < today) c.copy(alpha = 0.4f) else c, CircleShape))
-                        ran -> Box(Modifier.fillMaxSize().clip(CircleShape).background(Palette.Slate), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                        isToday -> Box(Modifier.fillMaxSize().border(2.dp, HeroText, CircleShape))
-                        else -> Box(Modifier.size(6.dp).clip(CircleShape).background(HeroTrack))
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -447,7 +342,7 @@ private fun WeekCard(plan: Plan?, done: Set<String>, runs: List<RunSummary>, tod
                                 style = Stroke(sw, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
                             )
                         }
-                        else -> Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Soft))
+                        else -> Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Soft))
                     }
                 }
             }
@@ -480,7 +375,7 @@ private fun Streak(plan: Plan?, done: Set<String>, runs: List<RunSummary>, today
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.LocalFireDepartment, contentDescription = null,
-                tint = if (weeks > 0) Palette.Amber else Soft, modifier = Modifier.size(52.dp),
+                tint = if (weeks > 0) Palette.Amber else Palette.Soft, modifier = Modifier.size(52.dp),
             )
             Spacer(Modifier.width(10.dp))
             Column {
@@ -505,7 +400,7 @@ private fun Streak(plan: Plan?, done: Set<String>, runs: List<RunSummary>, today
                 val m = Modifier.weight(1f).height(22.dp)
                 when (ok) {
                     true -> Box(m.clip(RoundedCornerShape(5.dp)).background(Palette.Amber))
-                    false -> Box(m.clip(RoundedCornerShape(5.dp)).background(Soft))
+                    false -> Box(m.clip(RoundedCornerShape(5.dp)).background(Palette.Soft))
                     null -> Canvas(m) {
                         val sw = 2.dp.toPx()
                         drawRoundRect(
@@ -563,7 +458,7 @@ private fun Milestones(plan: Plan?, done: Set<String>, runs: List<RunSummary>) {
                 Text(next.have, style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
             }
             Spacer(Modifier.height(8.dp))
-            Bar(next.fraction.toFloat())
+            FillBar(next.fraction.toFloat())
         }
     }
 }

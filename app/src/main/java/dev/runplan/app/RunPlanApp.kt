@@ -6,9 +6,14 @@ import android.app.NotificationManager
 import android.widget.Toast
 import dev.runplan.app.data.BugReport
 import dev.runplan.app.data.Store
+import dev.runplan.app.widget.HomeWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import java.io.File
@@ -29,6 +34,13 @@ class RunPlanApp : Application() {
             osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
         }
         scope.launch(Dispatchers.IO) { runCatching { store.backfillAnalytics() } }
+        // keep the home screen widgets in step with runs and plan changes, once a burst of them has settled
+        scope.launch {
+            combine(store.state, store.plan) { s, p -> listOf(s.done, s.runs.size, p) }.distinctUntilChanged().collectLatest {
+                delay(400)
+                runCatching { HomeWidgets.refresh(this@RunPlanApp) }
+            }
+        }
         val notifications = getSystemService(NotificationManager::class.java)
         // Not a "silent" (low importance) channel: phones leave those off the lock screen.
         // It still makes no sound or buzz of its own.
