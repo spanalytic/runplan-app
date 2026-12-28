@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val ciBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+/** The private key Google Play uploads are signed with. Only CI has it (repository secrets); without it the bundle is unsigned. */
+val uploadKey = System.getenv("UPLOAD_KEYSTORE")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "dev.runplan.app"
     compileSdk = 36
@@ -14,19 +18,39 @@ android {
         minSdk = 26
         targetSdk = 35
         // CI run number, so every build is newer than the last and the in-app updater can compare
-        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionCode = build
-        versionName = "0.1.$build"
+        versionCode = ciBuild
+        versionName = "0.1.$ciBuild"
     }
 
     signingConfigs {
         // Shared, committed key so CI builds of phone + watch always match and update in place.
-        // Fine for personal sideloading; use a private key before publishing anywhere.
+        // Fine for personal sideloading only: Google Play builds never use it.
         create("shared") {
             storeFile = rootProject.file("keystore/shared-debug.keystore")
             storePassword = "runplan"
             keyAlias = "runplan"
             keyPassword = "runplan"
+        }
+        if (uploadKey != null) create("upload") {
+            storeFile = file(uploadKey)
+            storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+            keyPassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+        }
+    }
+
+    // Two versions of the same app. They have different ids, so both can be on one phone.
+    flavorDimensions += "store"
+    productFlavors {
+        // Sideloaded from GitHub, updates itself (src/direct). Keep its id and key: installed copies depend on them.
+        create("direct") { dimension = "store" }
+        // Google Play: no self-updater (Play forbids it), newer target. The id can never change once uploaded.
+        create("play") {
+            dimension = "store"
+            applicationId = "io.github.spanalytic.runplan"
+            targetSdk = 36
+            // Play needs every phone and watch upload to have its own code: phone ends in 0, watch in 1
+            versionCode = ciBuild * 10
         }
     }
 
@@ -34,7 +58,7 @@ android {
         debug { signingConfig = signingConfigs.getByName("shared") }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
 

@@ -11,6 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -133,6 +136,10 @@ private fun AppRoot(openRunSignal: Int, startWorkout: String?, started: () -> Un
                     nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
                 },
                 onCancel = if (edit || next) ({ nav.popBackStack(); Unit }) else null,
+                onRestored = if (edit || next) null else ({
+                    // a backup saved before a plan was set up has runs but no plan: stay on the questions
+                    if (RunPlanApp.store.state.value.profile != null) nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+                }),
             )
         }
         composable(Routes.HOME) {
@@ -204,6 +211,27 @@ private fun rememberRunStarter(nav: NavHostController): (String?) -> Unit {
         }
     }
 
+    // Google Play's rule: say in the app what location is for, before Android's own question
+    var explain by remember { mutableStateOf(false) }
+    if (explain) AlertDialog(
+        onDismissRequest = { explain = false },
+        title = { Text("RunPlan needs your location") },
+        text = {
+            Text(
+                "While you record a run, RunPlan uses your location to measure your distance and pace and to draw your route. " +
+                    "This carries on in the background, with the screen off or another app open, and stops when you finish the run.\n\n" +
+                    "Your runs are saved on your phone.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                explain = false
+                location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }) { Text("Continue") }
+        },
+        dismissButton = { TextButton(onClick = { explain = false }) { Text("Not now") } },
+    )
+
     return { id ->
         if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -212,7 +240,7 @@ private fun rememberRunStarter(nav: NavHostController): (String?) -> Unit {
             go(id)
         } else {
             pending = id
-            location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            explain = true
         }
     }
 }

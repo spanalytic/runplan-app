@@ -36,8 +36,10 @@ Before a run, open RunPlan on the watch. On the phone, tap **Start run**, wait f
 The project uses Gradle 8.11, AGP 8.7, Kotlin 2.1 and Compose. CI builds on every push to `main`. To build locally:
 
 ```
-gradle :core:test :app:assembleDebug :wear:assembleDebug
+gradle :core:test :app:assembleDirectDebug :wear:assembleDirectDebug
 ```
+
+There are two versions of each app. `direct` is the one on the GitHub release: it updates itself and is signed with the shared key. `play` is for Google Play: a different app id, no self-updater, and signed with a private upload key that only CI has (`gradle :app:bundlePlayRelease :wear:bundlePlayRelease`). Both can be on one phone at once.
 
 | Module | What it is |
 |---|---|
@@ -49,5 +51,5 @@ The plan rules mirror `runplan.py`, the Python CLI this started from.
 
 ## Notes
 
-- The signing key in `keystore/` is shared and public. That's fine for personal sideloading. Generate a private one before distributing.
+- The signing key in `keystore/` is shared and public. That's fine for personal sideloading. The Google Play version never uses it.
 - Fonts: Barlow and Barlow Condensed, SIL Open Font License (see `FONTS-OFL.txt`).
