@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dev.runplan.app.MainActivity
 import dev.runplan.app.R
+import dev.runplan.app.RunPlan
 import dev.runplan.app.RunPlanApp
 import dev.runplan.app.data.RunRecord
 import dev.runplan.core.Cue
@@ -57,7 +58,7 @@ import java.time.LocalDate
  */
 class RunService : LifecycleService() {
 
-    private val store get() = RunPlanApp.store
+    private val store get() = RunPlan.store
     private lateinit var speaker: Speaker
     private lateinit var watch: WatchLink
     private var engine: RunEngine? = null

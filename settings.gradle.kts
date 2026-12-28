@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "RunPlan"
-include(":core", ":app", ":wear")
+include(":core", ":shared", ":app", ":wear")

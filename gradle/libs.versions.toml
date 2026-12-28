@@ -8,7 +8,14 @@ navigation = "2.8.5"
 coreKtx = "1.17.0"
 wearCompose = "1.4.0"
 playWearable = "19.0.0"
-coroutines = "1.9.0"
+coroutines = "1.10.2"
+compose = "1.11.1"
+composeMaterial3 = "1.9.0"
+composeIcons = "1.7.3"
+cmpLifecycle = "2.9.6"
+cmpNavigation = "2.9.2"
+serialization = "1.9.0"
+atomicfu = "0.29.0"
 splash = "1.0.1"
 osmdroid = "6.1.20"
 
@@ -33,7 +40,22 @@ coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-androi
 osmdroid = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
 coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 
+# Compose Multiplatform: the same Compose on Android (where it is the androidx one) and iPhone
+cmp-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
+cmp-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
+cmp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
+cmp-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose" }
+cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMaterial3" }
+cmp-material-icons = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "composeIcons" }
+cmp-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "cmpLifecycle" }
+cmp-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "cmpNavigation" }
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+atomicfu = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "atomicfu" }
+
 [plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

@@ -5,11 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.widget.Toast
 import dev.runplan.app.data.BugReport
+import dev.runplan.app.data.FolderFiles
 import dev.runplan.app.data.Store
+import dev.runplan.app.run.RunService
+import dev.runplan.app.ui.components.MapPictures
 import dev.runplan.app.widget.HomeWidgets
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -19,23 +20,23 @@ import org.osmdroid.config.Configuration
 import java.io.File
 
 class RunPlanApp : Application() {
-    lateinit var store: Store
-        private set
-
     override fun onCreate() {
         super.onCreate()
         BugReport.install(this)
-        instance = this
-        store = Store(this)
+        AndroidParts.context = this
+        AndroidParts.prepareRun = { RunService.send(this, RunService.ACTION_PREPARE, it) }
+        RunPlan.phone = AndroidPhone(this)
+        val store = Store(FolderFiles(filesDir)).also { it.onRunDeleted = MapPictures::forget }
+        RunPlan.store = store
         store.notices.forEach { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         Configuration.getInstance().apply {
             userAgentValue = packageName
             osmdroidBasePath = File(cacheDir, "osmdroid")
             osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
         }
-        scope.launch(Dispatchers.IO) { runCatching { store.backfillAnalytics() } }
+        RunPlan.scope.launch(Dispatchers.IO) { runCatching { store.backfillAnalytics() } }
         // keep the home screen widgets in step with runs and plan changes, once a burst of them has settled
-        scope.launch {
+        RunPlan.scope.launch {
             combine(store.state, store.plan) { s, p -> listOf(s.done, s.runs.size, p) }.distinctUntilChanged().collectLatest {
                 delay(400)
                 runCatching { HomeWidgets.refresh(this@RunPlanApp) }
@@ -58,11 +59,5 @@ class RunPlanApp : Application() {
 
     companion object {
         const val CHANNEL_RUN = "run_live"
-
-        /** Outlives screens and the run service: used for uploads. */
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        lateinit var instance: RunPlanApp
-            private set
-        val store: Store get() = instance.store
     }
 }
