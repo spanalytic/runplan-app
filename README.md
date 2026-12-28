@@ -41,7 +41,7 @@ Every run ends up in the phone app.
 Kotlin Multiplatform with Compose Multiplatform: Android and iPhone share the plan rules, the coaching and the screens. Gradle 8.11, JDK 17 and the Android SDK (platform 36).
 
 ```
-gradle :core:jvmTest :app:assembleDebug :wear:assembleDebug
+gradle :core:jvmTest :app:assembleDirectDebug :wear:assembleDirectDebug
 ```
 
 The iPhone app needs a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
@@ -49,6 +49,8 @@ The iPhone app needs a Mac with Xcode 26 and [XcodeGen](https://github.com/yonas
 ```
 cd ios && xcodegen && open RunPlan.xcodeproj
 ```
+
+There are two versions of each Android app. `direct` is the one on the GitHub release: it updates itself and is signed with the shared key. `play` is for Google Play: a different app id, no self-updater, and signed with a private upload key that only CI has (`gradle :app:bundlePlayRelease :wear:bundlePlayRelease`). Both can be on one phone at once.
 
 | Module | What it is |
 |---|---|
@@ -65,5 +67,5 @@ The plan rules mirror `runplan.py`, the Python CLI this started from.
 
 ## Notes
 
-- The signing key in `keystore/` is shared and public. That's fine for personal sideloading. Generate a private one before distributing.
+- The signing key in `keystore/` is shared and public. That's fine for personal sideloading. The Google Play version never uses it.
 - Fonts: Barlow and Barlow Condensed, SIL Open Font License (see `FONTS-OFL.txt`).

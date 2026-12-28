@@ -8,5 +8,6 @@ interface Files {
     /** Writes all of [text] or nothing: a crash never leaves half a file. [flush] waits until it is safely on disk. */
     fun write(path: String, text: String, flush: Boolean = false)
     fun copy(from: String, to: String)
+    /** A folder goes with everything in it. */
     fun delete(path: String)
 }

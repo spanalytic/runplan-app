@@ -25,5 +25,5 @@ class FolderFiles(private val dir: File) : Files {
     }
 
     override fun copy(from: String, to: String) { at(from).copyTo(at(to), overwrite = true) }
-    override fun delete(path: String) { at(path).delete() }
+    override fun delete(path: String) { at(path).deleteRecursively() }
 }

@@ -28,6 +28,8 @@ import platform.UIKit.UIDevice
 internal class IosPhone : Phone {
     override fun control(action: RunAction) = IosRun.control(action)
 
+    override fun say(message: String) = Alerts.show("RunPlan", message)
+
     override fun share(files: List<ExportFile>, title: String) {
         val dir = NSTemporaryDirectory().trimEnd('/') + "/exports"
         val folder = FolderFiles(dir)
@@ -56,6 +58,7 @@ internal class IosPhone : Phone {
     @Composable override fun AppSettings() {
         Text("Version $version", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
         Action("Report a problem", "Opens a GitHub issue with your version and iPhone filled in") { report() }
+        Action("Privacy policy", "What stays on your phone, and what doesn't") { Alerts.web(PRIVACY_URL) }
     }
 
     private val version get() = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "?"

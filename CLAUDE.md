@@ -10,6 +10,15 @@ A free, Runna-style training plan and pace coach: an Android phone app (GPS and 
 - Commit straight to `main`; that is the established flow here.
 - The iPhone app is built on a cloud Mac by `.github/workflows/ios.yml` (Thomas has a Windows PC, no Mac) and tried in the simulator; look at the `iphone-pictures` artifact after changing a screen. Nothing ships it yet: that needs an Apple developer account.
 
+## Two versions: `direct` and `play`
+
+`app` and `wear` each have two product flavours. They have different ids, so both can be on one phone, and each watch app only talks to the phone app of its own version.
+
+- **`direct`** is the GitHub build: id `dev.runplan`, the shared public key in `keystore/`, and the self-updater (`app/src/direct`). Installed copies depend on that id and key, so don't change either.
+- **`play`** is for Google Play: id `io.github.spanalytic.runplan` (permanent once the first bundle is uploaded), no self-updater (Play forbids it), and the newer targets Play asks for (phone 36, watch 35). It is signed with a private upload key held only in the repository's secrets, never the shared key: anyone could sign an app with that one. CI's `play` job builds the bundles (`runplan-google-play` artifact); without the secrets they are unsigned.
+
+Keep differences inside `src/direct` and `src/play`, not in shared code. `PRIVACY.md` is the privacy policy the app and the Play listing link to: update it whenever something new leaves the phone.
+
 ## Modules
 
 | Module | What it holds |
@@ -76,6 +85,7 @@ If the network is open (it was in Dec 2026), a full local build works: Gradle 8.
 - The phone app is portrait only (`screenOrientation="portrait"` on `MainActivity`, Thomas, Nov 2026). The watch app needs no lock.
 - Plain-English UI and spoken text, British spelling, metric units.
 - Stored data is JSON (`state.json`) plus one CSV per GPS track. New fields need defaults so old saves still load. A damaged `state.json` is never overwritten: it is copied aside and `state.json.bak` (taken at each clean start) is used.
+- **Backup file** (`BackupFile.kt` in core, `Store.writeBackup/readBackup`): plain text, one item per line, no zip, the same on Android and iPhone, so it also moves a runner from one to the other. It holds `state.json` and every track. Restoring replaces the plan and settings, adds the runs that aren't already there, and changes nothing unless the whole file is good. It is also how runs move from the `direct` version to the `play` one.
 - While a run records, `RunService` saves progress every 15 s (`run-in-progress.json` plus the track CSV). If the app dies mid-run, the next start saves the run from that file and tells the user. Bump `Store.ANALYTICS_VERSION` when derived numbers (best efforts, climb) are calculated differently, so saved runs get recalculated.
 - `material3` 1.4 made outlined buttons grey: use `colors = outlined()` (`Theme.kt`).
 - Add a core test with any engine or plan change.

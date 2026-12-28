@@ -40,6 +40,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlan
+import dev.runplan.app.ui.components.rememberBackupRestorer
+import dev.runplan.app.ui.components.rememberBackupSaver
 import dev.runplan.app.ui.theme.Palette
 import dev.runplan.core.Distance
 import dev.runplan.core.Fmt
@@ -116,6 +118,10 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
         Text(RunPlan.phone.stravaHelp, style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
 
         RunPlan.phone.WatchSettings()
+
+        Section("Backup")
+        Action("Back up my plan and runs", "Saves one file to keep somewhere safe, or to move to another phone.", rememberBackupSaver())
+        Action("Restore a backup", "Brings back a plan and runs you saved before.", rememberBackupRestorer())
 
         Section("App")
         RunPlan.phone.AppSettings()

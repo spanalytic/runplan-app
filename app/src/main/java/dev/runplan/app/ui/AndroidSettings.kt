@@ -1,5 +1,7 @@
 package dev.runplan.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,9 +29,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.runplan.app.PRIVACY_URL
 import dev.runplan.app.RunPlan
+import dev.runplan.app.data.AppVersion
 import dev.runplan.app.data.BugReport
-import dev.runplan.app.data.Updater
 import dev.runplan.app.run.WatchStatus
 import dev.runplan.app.run.WatchSync
 import dev.runplan.app.ui.components.rememberToday
@@ -89,68 +92,10 @@ fun Watch() {
     )
 }
 
-private sealed interface UpdateState {
-    data object Idle : UpdateState
-    data object Checking : UpdateState
-    data object UpToDate : UpdateState
-    data class Available(val v: Updater.Version) : UpdateState
-    data class Downloading(val progress: Float) : UpdateState
-    data class Ready(val apk: File) : UpdateState
-    data class Failed(val message: String) : UpdateState
-}
-
-@Composable
-fun AppUpdate() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val installed = remember { Updater.installed(ctx) }
-    var state by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
-
-    fun check() {
-        state = UpdateState.Checking
-        scope.launch {
-            state = runCatching { Updater.latest() }.fold(
-                { v -> if (v.code > installed.code) UpdateState.Available(v) else UpdateState.UpToDate },
-                { e -> UpdateState.Failed(e.message ?: "Couldn't check for updates.") },
-            )
-        }
-    }
-
-    fun install(apk: File) {
-        if (Updater.canInstall(ctx)) Updater.install(ctx, apk) else Updater.requestInstallPermission(ctx)
-    }
-
-    Text("Version ${installed.name}", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
-    when (val st = state) {
-        UpdateState.Idle -> Action("Check for updates", "Downloads the latest build from GitHub") { check() }
-        UpdateState.Checking -> Text("Checking…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp))
-        UpdateState.UpToDate -> Action("You're up to date", "Tap to check again") { check() }
-        is UpdateState.Available -> Action("Version ${st.v.name} is available", "Tap to download and install. Your plan and runs are kept.") {
-            state = UpdateState.Downloading(0f)
-            scope.launch {
-                state = runCatching { Updater.download(ctx) { p -> state = UpdateState.Downloading(p) } }.fold(
-                    { apk -> install(apk); UpdateState.Ready(apk) },
-                    { e -> UpdateState.Failed(e.message ?: "Download failed.") },
-                )
-            }
-        }
-        is UpdateState.Downloading -> Text(
-            "Downloading… ${(st.progress * 100).toInt()}%",
-            style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp),
-        )
-        is UpdateState.Ready -> Action(
-            "Install update",
-            if (Updater.canInstall(ctx)) "Android will ask you to confirm the update"
-            else "First allow RunPlan to install apps on the screen that opens, then come back and tap again",
-        ) { install(st.apk) }
-        is UpdateState.Failed -> Action("Update failed", "${st.message} Tap to try again.") { check() }
-    }
-}
-
 @Composable
 fun ReportProblem() {
     val ctx = LocalContext.current
-    val version = remember { Updater.installed(ctx).name }
+    val version = remember { AppVersion.installed(ctx).name }
     var crash by remember { mutableStateOf(BugReport.lastCrash(ctx)) }
     Action(
         "Report a problem",
@@ -162,5 +107,13 @@ fun ReportProblem() {
             BugReport.clearCrash(ctx)
             crash = null
         }
+    }
+}
+
+@Composable
+fun PrivacyPolicy() {
+    val ctx = LocalContext.current
+    Action("Privacy policy", "What stays on your phone, and what doesn't") {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
     }
 }

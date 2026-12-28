@@ -104,6 +104,10 @@ fun AppRoot(openRunSignal: Int = 0, startWorkout: String? = null, started: () ->
                     nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
                 },
                 onCancel = if (edit || next) ({ nav.popBackStack(); Unit }) else null,
+                onRestored = if (edit || next) null else ({
+                    // a backup saved before a plan was set up has runs but no plan: stay on the questions
+                    if (RunPlan.store.state.value.profile != null) nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+                }),
             )
         }
         composable(Routes.HOME) {

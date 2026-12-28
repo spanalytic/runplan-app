@@ -10,6 +10,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +70,27 @@ actual fun rememberRunStarter(open: () -> Unit): (String?) -> Unit {
         }
     }
 
+    // Google Play's rule: say in the app what location is for, before Android's own question
+    var explain by remember { mutableStateOf(false) }
+    if (explain) AlertDialog(
+        onDismissRequest = { explain = false },
+        title = { Text("RunPlan needs your location") },
+        text = {
+            Text(
+                "While you record a run, RunPlan uses your location to measure your distance and pace and to draw your route. " +
+                    "This carries on in the background, with the screen off or another app open, and stops when you finish the run.\n\n" +
+                    "Your runs are saved on your phone.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                explain = false
+                location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }) { Text("Continue") }
+        },
+        dismissButton = { TextButton(onClick = { explain = false }) { Text("Not now") } },
+    )
+
     return { id ->
         if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -75,7 +99,7 @@ actual fun rememberRunStarter(open: () -> Unit): (String?) -> Unit {
             go(id)
         } else {
             pending = id
-            location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            explain = true
         }
     }
 }

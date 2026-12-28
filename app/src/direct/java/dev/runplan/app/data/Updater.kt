@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -16,18 +15,11 @@ import java.net.URL
 
 /**
  * Self-update from the GitHub "latest" release: CI publishes version.json next to the APKs,
- * with versionCode = the Actions run number.
+ * with versionCode = the Actions run number. Not in the Google Play version, which Play updates.
  */
 object Updater {
     private const val BASE = "https://github.com/spanalytic/runplan-app/releases/download/latest/"
     private const val APK = "runplan-phone.apk"
-
-    data class Version(val code: Long, val name: String)
-
-    fun installed(ctx: Context): Version {
-        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        return Version(PackageInfoCompat.getLongVersionCode(info), info.versionName ?: "")
-    }
 
     private fun open(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
@@ -38,11 +30,11 @@ object Updater {
         }
 
     /** Latest published version. */
-    suspend fun latest(): Version = withContext(Dispatchers.IO) {
+    suspend fun latest(): AppVersion = withContext(Dispatchers.IO) {
         val c = open("${BASE}version.json")
         if (c.responseCode != 200) throw IllegalStateException("Couldn't reach GitHub (HTTP ${c.responseCode}).")
         val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-        Version(j.getLong("versionCode"), j.optString("versionName"))
+        AppVersion(j.getLong("versionCode"), j.optString("versionName"))
     }
 
     /** Downloads the phone APK, reporting progress 0..1. */

@@ -16,12 +16,18 @@ object RunPlan {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 }
 
+/** The privacy policy (PRIVACY.md in the repository). Both app stores need the app to link to it. */
+const val PRIVACY_URL = "https://github.com/spanalytic/runplan-app/blob/main/PRIVACY.md"
+
 /** The buttons on the run screen. */
 enum class RunAction { START, PAUSE, RESUME, SKIP, FINISH, DISCARD }
 
 /** What the shared screens ask of the phone they run on. Android's is in the app module, the iPhone's in iosMain. */
 interface Phone {
     fun control(action: RunAction)
+
+    /** A short message over whatever is on the screen. */
+    fun say(message: String)
 
     /** Opens the phone's share sheet. */
     fun share(files: List<ExportFile>, title: String)

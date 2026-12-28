@@ -7,12 +7,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.core.content.FileProvider
 import dev.runplan.app.data.ExportFile
 import dev.runplan.app.data.Strava
 import dev.runplan.app.run.RunService
-import dev.runplan.app.ui.AppUpdate
+import dev.runplan.app.ui.home.AppUpdate
+import dev.runplan.app.ui.PrivacyPolicy
 import dev.runplan.app.ui.ReportProblem
 import dev.runplan.app.ui.Watch
 import dev.runplan.app.ui.WidgetGallery
@@ -32,6 +34,8 @@ class AndroidPhone(private val ctx: Context) : Phone {
             RunAction.DISCARD -> RunService.ACTION_DISCARD
         },
     )
+
+    override fun say(message: String) = Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
 
     override fun share(files: List<ExportFile>, title: String) {
         val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
@@ -92,5 +96,6 @@ class AndroidPhone(private val ctx: Context) : Phone {
     @Composable override fun AppSettings() {
         AppUpdate()
         ReportProblem()
+        PrivacyPolicy()
     }
 }
