@@ -1,0 +1,96 @@
+# The Xcode project is made from this file: `cd ios && xcodegen`. It isn't kept in git.
+name: RunPlan
+options:
+  bundleIdPrefix: io.github.spanalytic
+  deploymentTarget: { iOS: "17.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"          # iPhone only
+    DEVELOPMENT_LANGUAGE: en-GB
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"  # the Kotlin build writes outside Xcode's folders
+targets:
+  RunPlan:
+    type: application
+    platform: iOS
+    sources: [RunPlan, LiveShared]
+    dependencies:
+      - target: RunPlanLive
+      - sdk: MapKit.framework
+    preBuildScripts:
+      - name: Build the shared Kotlin code
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          "${GRADLE:-gradle}" :shared:embedAndSignAppleFrameworkForXcode
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.spanalytic.runplan
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "Shared"]
+        SUPPORTS_MACCATALYST: "NO"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+    info:
+      path: RunPlan/Info.plist
+      properties:
+        CFBundleDisplayName: RunPlan
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.spanalytic.runplan
+            CFBundleURLSchemes: [runplan]
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.healthcare-fitness
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Light
+        UILaunchScreen: { UIColorName: Paper }
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Main
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        # the run goes on with the phone locked, and is spoken over other apps' music
+        UIBackgroundModes: [location, audio]
+        NSLocationWhenInUseUsageDescription: RunPlan uses your location during a run to measure distance and pace and to draw your route. It stays on your iPhone.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Run: Your exact location is needed to measure pace and distance.
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        # files saved for Strava show up in the Files app
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+  RunPlanLive:
+    type: app-extension
+    platform: iOS
+    sources: [Live, LiveShared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.spanalytic.runplan.live
+    info:
+      path: Live/Info.plist
+      properties:
+        CFBundleDisplayName: RunPlan
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  RunPlanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: RunPlan }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.spanalytic.runplan.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  RunPlan:
+    build: { targets: { RunPlan: all, RunPlanUITests: [test] } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [RunPlanUITests] }
+    archive: { config: Release }

@@ -17,6 +17,7 @@ kotlin {
         it.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            binaryOption("bundleId", "dev.runplan.shared")
         }
     }
 

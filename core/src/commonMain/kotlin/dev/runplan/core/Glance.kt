@@ -15,13 +15,16 @@ data class Glance(
     val progress: Double,
 ) {
     companion object {
+        /** The time or distance left in this step, null when it has no set end. */
+        fun left(s: RunState): String? = when {
+            !s.stepRemaining.isFinite() -> null
+            !s.remainingIsDistance -> Fmt.duration(s.stepRemaining)
+            s.stepRemaining < 1000 -> "${s.stepRemaining.coerceAtLeast(0.0).toInt()} m"
+            else -> Fmt.distance(s.stepRemaining)
+        }
+
         fun of(s: RunState): Glance {
-            val left = when {
-                !s.stepRemaining.isFinite() -> null
-                !s.remainingIsDistance -> Fmt.duration(s.stepRemaining)
-                s.stepRemaining < 1000 -> "${s.stepRemaining.coerceAtLeast(0.0).toInt()} m"
-                else -> Fmt.distance(s.stepRemaining)
-            }
+            val left = left(s)
             return Glance(
                 title = when {
                     s.paused -> "Paused · ${s.stepLabel}"
