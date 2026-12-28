@@ -1,6 +1,6 @@
 # RunPlan: notes for Claude
 
-A free, Runna-style training plan and pace coach: an Android phone app (GPS and voice coaching) plus a Galaxy Watch (Wear OS) display. Thomas builds it for himself first, but other people may use it, so the app must stay free of jargon.
+A free, Runna-style training plan and pace coach: an Android phone app (GPS and voice coaching) plus a Galaxy Watch (Wear OS) app that records by itself or shows the phone's run. Thomas builds it for himself first, but other people may use it, so the app must stay free of jargon.
 
 ## How changes ship
 
@@ -15,12 +15,13 @@ A free, Runna-style training plan and pace coach: an Android phone app (GPS and 
 |---|---|
 | `core` | Pure Kotlin, unit-tested: VDOT paces (`Vdot.kt`), plan rules (`PlanBuilder.kt`), run step engine and spoken cues (`RunEngine.kt`), GPS odometer (`Track.kt`), analytics (best efforts, climb), exports. **Put logic here, not in the app.** |
 | `app` | Compose UI (shared cards and charts in `ui/components`), home screen widgets (`widget/`), foreground `RunService` (GPS, barometer if present, TTS via `Speaker`), JSON storage (`Store.kt`), exports, Strava upload. |
-| `wear` | Watch display and controls. Gets `RunState` from the phone in a compact wire format (`RunState.encode/decode`). |
+| `voice` | Android library with `Speaker` (text-to-speech, audio focus), used by `app` and `wear`. |
+| `wear` | Galaxy Watch app. Records runs itself (`RecordService`, on core's `Recorder` and `Coach`) and sends them to the phone (`PhoneLink`). While the phone records, it shows that run: `RunState` arrives in a compact wire format (`RunState.encode/decode`). |
 | `tools/runplan.py` | Python CLI the plan rules came from. **Keep it in step with `PlanBuilder.kt`**; a test checks that a hilly plan matches it week by week. |
 
 ## Testing without network
 
-The sandbox can't reach Maven or Google, so `gradle` can't build here. To compile and run the core tests, use the Kotlin compiler bundled with Gradle (`/opt/gradle-*/lib/kotlin-compiler-embeddable-*.jar`) with a small stand-in for `kotlin.test` (compile with `-Xallow-kotlin-package`) and a main that runs each `@Test` method by reflection. The app and wear modules can only be checked by CI.
+The sandbox can't reach Maven or Google, so `gradle` can't build here. To compile and run the core tests, use the Kotlin compiler bundled with Gradle (`/opt/gradle-*/lib/kotlin-compiler-embeddable-*.jar`) with a small stand-in for `kotlin.test` (compile with `-Xallow-kotlin-package`) and a main that runs each `@Test` method by reflection. With Gradle, the core tests are `gradle :core:jvmTest` (`core` is Kotlin Multiplatform: `commonMain` only, no `java.*`). The app and wear modules can only be checked by CI.
 
 If the network is open (it was in Dec 2026), a full local build works: Gradle 8.11.1, JDK 17, and Android platform 36 with build-tools 35 from `sdkmanager`. Maven Central may answer 429; Google's mirror (`maven-central.storage-download.googleapis.com/maven2`) works through an init script.
 
@@ -56,6 +57,13 @@ If the network is open (it was in Dec 2026), a full local build works: Gradle 8.
 - **Home screen widgets** (`widget/`): next workout (its button gets today's session ready), days to race day, and this week. Each is one picture drawn by `WidgetArt` so it can use the app's fonts, redrawn when runs or the plan change, after midnight and every 4 hours. Settings shows them; tapping one adds it.
 
 - **Progress tab** (`Progress.kt` in core, `ProgressTab.kt`). Look (Thomas, Dec 2026: "more graphics, less text"): a light plan card at the top (Thomas asked for light, not dark, to match the app; ring for the week of the plan, days to race day, a dot per day this week coloured by session and ticked when done, the next session drawn as its shape), stat tiles, this week as a bar per day plus short chips (`WeekSummary.days/chips`), a flame with 12 week blocks (`Progress.streakWeeks`), milestone medals (`Progress.badge`) with a bar to the next one, a "Right now → Race day" bar on the fitness card, a slower/on target/quicker gauge for the pace check (marker from the runs against the targets they were run to, kept inside the verdict's part: `Progress.gaugePosition`), best efforts as tiles. Prefer a picture or chip to a sentence on this page. Content: a plan card (week X of Y, sessions done, time to race day, next session), a plain-words summary of this week (or last week until this week has a run), a weekly streak and milestones, then for racers a pace check, fitness (while a plan is under way, the headline is the predicted time at the end of the plan (Thomas, Dec 2026): the race-day target, or quicker if the last 6 weeks' best effort projected over the weeks left says so (`Progress.endOfPlanSec`), with today's time as a secondary line; the predicted time from runs only counts once the first run is 6 weeks old, because early training efforts predict too slow), an easy-run trend, distance and best efforts. A streak week needs every planned session done (or one run in a week with nothing planned); the week under way never breaks it. The pace check judges the last 3 paced sessions (tempo, interval, race-type zones, 6 weeks) against the targets each step was run to (so sessions from before a pace change, e.g. an older plan, aren't judged by the new paces) and can suggest quicker or easier paces, at most 3% change to the recent race time, only when the runs also differ from the current paces the same way. Beginners see time, not km or paces: longest run without stopping (towards 30 min), time-based milestones, and a weekly time chart; no fitness, pace check or best efforts.
+
+- **Watches** (Thomas, Dec 2026: "it remains easy to use whichever way a user picks to record workouts"): one rule for every watch and phone. Press Start on the device you like; that one records; every run ends up in the phone app, which holds the plan and the history. A watch never quietly starts the phone's recording.
+  - **Sync** (`WatchSync.kt` in core, `run/WatchSync.kt` in app, `PhoneLink.kt` in wear) uses Wear Data Layer data items, which wait until the two are in reach. The phone puts a `WatchPlan` at `/runplan/plan` (this week's Monday to two weeks ahead, voice settings, and the ids of watch runs it has saved). The watch puts each finished run at `/runplan/run/<id>` and keeps its own copy until that id comes back in the plan, so a run can't be lost or saved twice. Deleting a watch run on the phone doesn't bring it back.
+  - **Watch recording:** GPS comes straight from the watch, not Health Services, which hands over data in batches while the screen is off and would make distance steps and pace alerts late. Climb uses the watch's barometer. Cues are spoken only when headphones are connected to the watch; otherwise it buzzes. The run is written to the watch as it goes, so one that is cut off is kept.
+  - **Two recorders for now:** the phone's `RunService` has its own copy of the rules in core's `Recorder` and `Coach`. Change both together until the phone moves onto the core ones.
+  - **No heart rate:** it needs health permissions and extra Google Play forms, so check the Play release first.
+  - **Location:** the watch explains why it needs location before Android asks (a Google Play rule). Watch screens keep a black background, 48 dp buttons and text that fits at the larger font size.
 
 ## Conventions
 

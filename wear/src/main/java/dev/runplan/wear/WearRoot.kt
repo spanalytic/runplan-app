@@ -34,9 +34,15 @@ class WatchActions(
     val phone: (String) -> Unit = {},
     val closeMirror: () -> Unit = {},
     val closeRun: () -> Unit = {},
-    val closeRefused: () -> Unit = {},
+    /** Android's own question about location, and its settings page if the answer was no. */
+    val askLocation: () -> Unit = {},
+    val openSettings: () -> Unit = {},
+    val closeLocation: () -> Unit = {},
     val leave: () -> Unit = {},
 )
+
+/** Before the first run: say what location is for, then ask; after a no, say how to turn it on. */
+enum class AskLocation { NO, EXPLAIN, REFUSED }
 
 /** The phone's run counts as here while its once-a-second updates keep coming. */
 private const val STALE_MS = 6_000L
@@ -50,7 +56,7 @@ private const val GONE_MS = 5 * 60_000L
 @Composable
 fun WearRoot(
     record: RecordView?, plan: WatchPlan?, waiting: Set<String>, today: Long, ambient: Boolean,
-    mirror: RunState, lastMessageMs: Long, refused: Boolean, actions: WatchActions,
+    mirror: RunState, lastMessageMs: Long, location: AskLocation, actions: WatchActions,
 ) {
     // look again every second even when the phone has gone quiet
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -70,7 +76,7 @@ fun WearRoot(
             live -> {}
             record?.phase == RecordPhase.DONE -> actions.closeRun()
             record != null -> actions.record(RecordService.DISCARD)
-            refused -> actions.closeRefused()
+            location != AskLocation.NO -> actions.closeLocation()
             mirroring -> if (mirror.finished || quiet >= STALE_MS) actions.closeMirror()
             session != null -> session = null
             else -> actions.leave()
@@ -83,7 +89,7 @@ fun WearRoot(
         BasicSwipeToDismissBox(
             onDismissed = back, state = swipe, modifier = Modifier.background(Color.Black),
             // each screen settles back into place after a swipe that led to another
-            contentKey = Triple(record?.phase == RecordPhase.DONE, record != null, session),
+            contentKey = listOf(record?.phase == RecordPhase.DONE, record != null, session, location),
             userSwipeEnabled = !live && !(mirroring && !mirror.finished && quiet < STALE_MS),
         ) { isBackground ->
             if (isBackground) { Box(Modifier.fillMaxSize().background(Color.Black)); return@BasicSwipeToDismissBox }
@@ -91,7 +97,15 @@ fun WearRoot(
                 when {
                     record != null && ambient && live -> DimRun(record.state)
                     record != null -> RecordScreen(record, waiting, actions)
-                    refused -> Note("RunPlan needs your watch's location to measure pace and distance.", "OK", actions.closeRefused)
+                    location == AskLocation.EXPLAIN -> Note(
+                        "Your location",
+                        "While you record a run, RunPlan uses your location to measure distance and pace and draw your route. It carries on with the screen off until you finish.",
+                        "Continue", actions.askLocation,
+                    )
+                    location == AskLocation.REFUSED -> Note(
+                        "Location is off", "RunPlan can't measure a run without it. In Settings, tap Permissions, then Location.",
+                        "Settings", actions.openSettings,
+                    )
                     mirroring -> PhoneRun(mirror, quiet >= STALE_MS, actions)
                     else -> {
                         val open = session?.let { id -> plan?.sessions?.firstOrNull { it.id == id } }

@@ -1,6 +1,7 @@
 package dev.runplan.wear
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private val lastMessageMs = mutableLongStateOf(0L)
     private val today = mutableLongStateOf(Day.today().epochDay)
     private val ambient = mutableStateOf(false)
-    private val refused = mutableStateOf(false)
+    private val location = mutableStateOf(AskLocation.NO)
     private var lastStatus = PaceStatus.NONE
     private var lastStep = -1
     private var lastFinished = false
@@ -61,8 +63,11 @@ class MainActivity : ComponentActivity() {
         if (plan) lifecycleScope.launch { PhoneLink.sync(applicationContext, WatchApp.store) }
     }
 
-    private val location = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true) RecordService.send(this, RecordService.PREPARE, pending) else refused.value = true
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+            location.value = AskLocation.NO
+            RecordService.send(this, RecordService.PREPARE, pending)
+        } else location.value = AskLocation.REFUSED
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,14 +87,16 @@ class MainActivity : ComponentActivity() {
             val waiting by WatchApp.store.waiting.collectAsStateWithLifecycle()
             WearRoot(
                 record = record, plan = plan, waiting = waiting, today = today.longValue, ambient = ambient.value,
-                mirror = state.value, lastMessageMs = lastMessageMs.longValue, refused = refused.value,
+                mirror = state.value, lastMessageMs = lastMessageMs.longValue, location = location.value,
                 actions = WatchActions(
                     prepare = ::prepare,
                     record = { RecordService.send(this, it) },
                     phone = ::send,
                     closeMirror = { state.value = RunState.IDLE; lastMessageMs.longValue = 0L },
                     closeRun = { Recording.close() },
-                    closeRefused = { refused.value = false },
+                    askLocation = ::askLocation,
+                    openSettings = ::openSettings,
+                    closeLocation = { location.value = AskLocation.NO },
                     leave = { finish() },
                 ),
             )
@@ -99,13 +106,24 @@ class MainActivity : ComponentActivity() {
     private fun prepare(id: String?) {
         fun ok(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
         if (ok(Manifest.permission.ACCESS_FINE_LOCATION)) { RecordService.send(this, RecordService.PREPARE, id); return }
+        // Google Play's rule: say what location is for before Android asks
         pending = id
-        location.launch(
+        location.value = AskLocation.EXPLAIN
+    }
+
+    private fun askLocation() {
+        permissions.launch(
             listOfNotNull(
                 Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
                 Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 },
             ).toTypedArray(),
         )
+    }
+
+    /** Android stops asking after two refusals, so the way back is its settings page for the app. */
+    private fun openSettings() {
+        location.value = AskLocation.NO
+        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }
     }
 
     override fun onResume() {

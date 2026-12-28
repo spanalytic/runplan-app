@@ -76,7 +76,7 @@ fun PhoneRun(s: RunState, lost: Boolean, actions: WatchActions) {
     val countdown = s.stepLabel.takeIf { it.startsWith("Starting in ") }?.removePrefix("Starting in ")
     when {
         s.finished -> DoneNumbers(s.distanceM, s.elapsedSec, null, "Saved on your phone", true, actions.closeMirror)
-        lost -> Note("Can't reach your phone. It's still recording your run.", "Close", actions.closeMirror)
+        lost -> Note("Phone out of reach", "Your phone carries on recording this run. It shows here again when you're back in range.", "Close", actions.closeMirror)
         countdown != null -> CountIn(countdown)
         s.stepLabel == "Ready" || s.stepLabel == "Finding GPS" -> Ready(s.title, s.stepLabel, "Recording on your phone") { actions.phone(WearPaths.CMD_START) }
         else -> Active(

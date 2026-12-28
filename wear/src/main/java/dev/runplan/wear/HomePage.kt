@@ -112,12 +112,19 @@ fun SessionPage(s: WatchSession, today: Long, start: () -> Unit) {
     }
 }
 
-/** Something to say, and a button to move on. */
+/** Something to say, and a button to move on. It scrolls, so larger text is never cut off. */
 @Composable
-fun Note(text: String, button: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(text, style = style(17), color = Color.White)
-        Spacer(Modifier.height(10.dp))
-        Pill(button, onClick, color = Panel)
+fun Note(title: String, text: String, button: String, onClick: () -> Unit) {
+    val list = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    Box(Modifier.fillMaxSize()) {
+        ScalingLazyColumn(
+            state = list, modifier = Modifier.fillMaxSize(), autoCentering = null,
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 26.dp, bottom = 34.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item { Text(title, style = style(20, FontWeight.Bold), color = Color.White) }
+            item { Text(text, style = style(16), color = Soft) }
+            item { Pill(button, onClick, Modifier.padding(top = 4.dp)) }
+        }
+        PositionIndicator(list)
     }
 }
