@@ -4,6 +4,8 @@ import android.content.Context
 import dev.runplan.app.RunPlanApp
 import dev.runplan.app.ui.components.MapPictures
 import dev.runplan.core.Analytics
+import dev.runplan.core.BackupException
+import dev.runplan.core.BackupFile
 import dev.runplan.core.RunFacts
 import dev.runplan.core.RunStat
 import dev.runplan.core.Distance
@@ -302,6 +304,69 @@ class Store(context: Context) {
                 else -> 1
             },
         )
+    }
+
+    // ---- backup file ----------------------------------------------------------------------
+
+    /** Writes the plan, settings and every run with its track (see [BackupFile]). Returns the number of runs. */
+    fun writeBackup(line: (String) -> Unit): Int {
+        val st = _state.value
+        // rows a line at a time: a long history of tracks is tens of megabytes
+        val saved = st.runs.asSequence().filter { File(tracks, "${it.id}.csv").exists() }
+            .map { it.id to sequence { File(tracks, "${it.id}.csv").useLines { rows -> yieldAll(rows) } } }
+        BackupFile.write(toJson(st).toString(), saved, line)
+        return st.runs.size
+    }
+
+    /**
+     * Brings a backup in: its plan and settings replace the ones here, and its runs join the ones
+     * already here (a run in both is left as it is here). Nothing changes unless the whole file is
+     * good, and the state from before is kept as state.json.before-restore. Returns the number of
+     * runs added.
+     * @throws BackupException if the file can't be used
+     */
+    @Synchronized
+    fun readBackup(lines: Sequence<String>): Int {
+        val incoming = File(dir, "restore").apply { deleteRecursively(); mkdirs() }
+        try {
+            var id: String? = null
+            var out: java.io.Writer? = null
+            val json = try {
+                BackupFile.read(lines) { track, line ->
+                    if (track != id) {
+                        out?.close()
+                        out = File(incoming, "$track.csv").bufferedWriter()
+                        id = track
+                    }
+                    out!!.write(line + "\n")
+                }
+            } finally {
+                out?.close()
+            }
+            val from = runCatching { fromJson(JSONObject(json)) }.getOrNull() ?: throw BackupException("That backup is damaged.")
+            val here = _state.value
+            val known = here.runs.mapTo(HashSet()) { it.id }
+            val added = from.runs.filter { it.id !in known }
+            if (file.exists()) file.copyTo(File(dir, "state.json.before-restore"), overwrite = true)
+            // tracks first: a track without its run does no harm, a run without its track loses its map
+            added.forEach { r ->
+                val f = File(incoming, "${r.id}.csv")
+                if (f.exists()) f.copyTo(File(tracks, "${r.id}.csv"), overwrite = true)
+            }
+            // the plan here goes first, so its sessions can't be taken for the done ones in the backup
+            resetPlan()
+            update { st ->
+                from.copy(
+                    runs = (st.runs + added).sortedByDescending { it.startMs },
+                    pastMilestones = (from.pastMilestones + st.pastMilestones).distinct(),
+                    analyticsVersion = minOf(from.analyticsVersion, st.analyticsVersion),
+                )
+            }
+            recoverKept()
+            return added.size
+        } finally {
+            incoming.deleteRecursively()
+        }
     }
 
     // ---- run in progress ------------------------------------------------------------------

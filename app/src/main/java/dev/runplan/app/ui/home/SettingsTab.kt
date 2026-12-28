@@ -1,9 +1,13 @@
 package dev.runplan.app.ui.home
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import dev.runplan.app.ui.components.rememberBackupRestorer
+import dev.runplan.app.ui.components.rememberBackupSaver
 import dev.runplan.app.ui.components.rememberToday
 import dev.runplan.app.widget.HomeWidgets
 import dev.runplan.app.widget.WidgetArt
@@ -48,9 +52,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlanApp
+import dev.runplan.app.data.AppVersion
 import dev.runplan.app.data.BugReport
-import dev.runplan.app.data.Updater
-import kotlinx.coroutines.launch
 import dev.runplan.app.ui.theme.Palette
 import dev.runplan.core.Distance
 import dev.runplan.core.Fmt
@@ -136,9 +139,14 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
         )
 
+        Section("Backup")
+        Action("Back up my plan and runs", "Saves one file to keep somewhere safe, or to move to another phone.", rememberBackupSaver())
+        Action("Restore a backup", "Brings back a plan and runs you saved before.", rememberBackupRestorer())
+
         Section("App")
         AppUpdate()
         ReportProblem()
+        PrivacyPolicy()
 
         Section("Plan")
         Action("Start a new plan", "Clears this plan. Your run history is kept.") { confirmNew = true }
@@ -195,7 +203,7 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun Action(title: String, help: String, onClick: () -> Unit) {
+internal fun Action(title: String, help: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Signal)
         Text(help, style = MaterialTheme.typography.bodySmall, color = Palette.Slate)
@@ -252,68 +260,21 @@ private fun UpdateFitnessDialog(onDismiss: () -> Unit, onSave: (Distance, Double
     )
 }
 
-private sealed interface UpdateState {
-    data object Idle : UpdateState
-    data object Checking : UpdateState
-    data object UpToDate : UpdateState
-    data class Available(val v: Updater.Version) : UpdateState
-    data class Downloading(val progress: Float) : UpdateState
-    data class Ready(val apk: java.io.File) : UpdateState
-    data class Failed(val message: String) : UpdateState
-}
+/** The privacy policy page (PRIVACY.md in the repository). Google Play needs the app to link to it. */
+private const val PRIVACY_URL = "https://github.com/spanalytic/runplan-app/blob/main/PRIVACY.md"
 
 @Composable
-private fun AppUpdate() {
+private fun PrivacyPolicy() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val installed = remember { Updater.installed(ctx) }
-    var state by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
-
-    fun check() {
-        state = UpdateState.Checking
-        scope.launch {
-            state = runCatching { Updater.latest() }.fold(
-                { v -> if (v.code > installed.code) UpdateState.Available(v) else UpdateState.UpToDate },
-                { e -> UpdateState.Failed(e.message ?: "Couldn't check for updates.") },
-            )
-        }
-    }
-
-    fun install(apk: java.io.File) {
-        if (Updater.canInstall(ctx)) Updater.install(ctx, apk) else Updater.requestInstallPermission(ctx)
-    }
-
-    Text("Version ${installed.name}", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
-    when (val st = state) {
-        UpdateState.Idle -> Action("Check for updates", "Downloads the latest build from GitHub") { check() }
-        UpdateState.Checking -> Text("Checking…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp))
-        UpdateState.UpToDate -> Action("You're up to date", "Tap to check again") { check() }
-        is UpdateState.Available -> Action("Version ${st.v.name} is available", "Tap to download and install. Your plan and runs are kept.") {
-            state = UpdateState.Downloading(0f)
-            scope.launch {
-                state = runCatching { Updater.download(ctx) { p -> state = UpdateState.Downloading(p) } }.fold(
-                    { apk -> install(apk); UpdateState.Ready(apk) },
-                    { e -> UpdateState.Failed(e.message ?: "Download failed.") },
-                )
-            }
-        }
-        is UpdateState.Downloading -> Text(
-            "Downloading… ${(st.progress * 100).toInt()}%",
-            style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp),
-        )
-        is UpdateState.Ready -> Action(
-            "Install update",
-            if (Updater.canInstall(ctx)) "Android will ask you to confirm the update"
-            else "First allow RunPlan to install apps on the screen that opens, then come back and tap again",
-        ) { install(st.apk) }
-        is UpdateState.Failed -> Action("Update failed", "${st.message} Tap to try again.") { check() }
+    Action("Privacy policy", "What stays on your phone, and what doesn't") {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
 
 @Composable
 private fun ReportProblem() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val version = remember { Updater.installed(ctx).name }
+    val version = remember { AppVersion.installed(ctx).name }
     var crash by remember { mutableStateOf(BugReport.lastCrash(ctx)) }
     Action(
         "Report a problem",

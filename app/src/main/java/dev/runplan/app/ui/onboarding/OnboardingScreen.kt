@@ -40,6 +40,7 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.runplan.app.ui.components.rememberBackupRestorer
 import dev.runplan.app.ui.theme.Palette
 import dev.runplan.core.Distance
 import dev.runplan.core.Fmt
@@ -85,7 +87,11 @@ private val INPUT_DISTANCES = listOf(Distance.MILE, Distance.K3, Distance.K5, Di
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: (() -> Unit)?, template: Profile? = null, runKm: Double? = null) {
+fun OnboardingScreen(
+    existing: Profile?, onDone: (Profile) -> Unit, onCancel: (() -> Unit)?, template: Profile? = null, runKm: Double? = null,
+    /** On a first set-up: offers to restore a backup instead, and is called once that's done. */
+    onRestored: (() -> Unit)? = null,
+) {
     val today = remember { LocalDate.now().toEpochDay() }
     var page by rememberSaveable { mutableIntStateOf(0) }
 
@@ -188,6 +194,10 @@ fun OnboardingScreen(existing: Profile?, onDone: (Profile) -> Unit, onCancel: ((
                                 "and builds to running for 30 minutes without stopping. No race time needed.",
                             style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
                         )
+                    }
+                    if (onRestored != null) {
+                        Spacer(Modifier.height(24.dp))
+                        TextButton(onClick = rememberBackupRestorer(onRestored)) { Text("Used RunPlan before? Restore a backup") }
                     }
                 }
 
