@@ -24,6 +24,7 @@ import dev.runplan.core.Profile
 import dev.runplan.core.Sore
 import dev.runplan.core.StepResult
 import dev.runplan.core.Terrain
+import dev.runplan.core.TrackCsv
 import dev.runplan.core.TrackPoint
 import dev.runplan.core.Phase
 import dev.runplan.core.Repeat
@@ -350,10 +351,8 @@ class Store(context: Context) {
         val f = File(tracks, "$id.csv")
         val tmp = File(tracks, "$id.csv.tmp")
         tmp.bufferedWriter().use { w ->
-            w.write("t_ms,lat,lon,alt,acc,speed,speed_acc,dist,f_lat,f_lon,f_speed,baro_alt\n")
-            points.forEach {
-                w.write("${it.tMs},${it.lat},${it.lon},${it.alt},${it.acc},${it.speed},${it.speedAcc},${it.dist},${it.fLat},${it.fLon},${it.fSpeed},${it.baroAlt}\n")
-            }
+            w.write(TrackCsv.HEADER + "\n")
+            points.forEach { w.write(TrackCsv.line(it) + "\n") }
         }
         if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
     }
@@ -363,18 +362,7 @@ class Store(context: Context) {
     fun readTrack(id: String): List<TrackPoint> {
         val f = File(tracks, "$id.csv")
         if (!f.exists()) return emptyList()
-        return f.readLines().drop(1).mapNotNull { line ->
-            val c = line.split(',')
-            runCatching {
-                TrackPoint(
-                    c[0].toLong(), c[1].toDouble(), c[2].toDouble(), c[3].toDouble(), c[4].toFloat(),
-                    c.getOrNull(5)?.toFloatOrNull() ?: Float.NaN, c.getOrNull(6)?.toFloatOrNull() ?: Float.NaN,
-                    c.getOrNull(7)?.toDoubleOrNull() ?: Double.NaN, c.getOrNull(8)?.toDoubleOrNull() ?: Double.NaN,
-                    c.getOrNull(9)?.toDoubleOrNull() ?: Double.NaN, c.getOrNull(10)?.toDoubleOrNull() ?: Double.NaN,
-                    c.getOrNull(11)?.toDoubleOrNull() ?: Double.NaN,
-                )
-            }.getOrNull()
-        }
+        return f.readLines().drop(1).mapNotNull { TrackCsv.parse(it) }
     }
 
     // ---- JSON -----------------------------------------------------------------------------
