@@ -57,7 +57,7 @@ fun HomePage(plan: WatchPlan?, waiting: Int, today: Long, open: (String) -> Unit
                     when {
                         none -> {
                             Text("RunPlan", style = style(24, FontWeight.Bold), color = Color.White)
-                            Text("Open RunPlan on your phone to see your plan here. You can run without it too.", style = style(15), color = Soft, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                            Text("To see your plan here, open RunPlan on your phone.", style = style(15), color = Soft, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                             Spacer(Modifier.height(4.dp))
                             Pill("Free run", { prepare(null) }, Modifier.fillMaxWidth(0.72f))
                         }
@@ -66,7 +66,7 @@ fun HomePage(plan: WatchPlan?, waiting: Int, today: Long, open: (String) -> Unit
                                 if (s != null) { Icon(painterResource(R.drawable.ic_done), null, tint = Good, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(5.dp)) }
                                 Text(if (s == null) "Rest day" else "Done today", style = style(26, FontWeight.Bold), color = Color.White)
                             }
-                            plan!!.nextAfter(today)?.let {
+                            plan.nextAfter(today)?.let {
                                 Text("Next: ${it.title}", style = style(17), color = Color.White, modifier = Modifier.padding(horizontal = 16.dp))
                                 Text(dayWord(it.epochDay, today), style = style(15), color = Soft)
                             }
@@ -108,7 +108,7 @@ fun SessionPage(s: WatchSession, today: Long, start: () -> Unit) {
         Text(s.title, style = style(26, FontWeight.Bold), color = Color.White, maxLines = 2)
         Text(s.about, style = style(15), color = Soft)
         Spacer(Modifier.height(10.dp))
-        Pill(if (s.epochDay == today) "Start" else "Start it today", start, Modifier.fillMaxWidth(0.8f))
+        Pill(if (s.epochDay == today) "Start" else "Start now", start, Modifier.fillMaxWidth(0.8f))
     }
 }
 

@@ -64,9 +64,9 @@ internal fun zoneColor(code: String): Color = when (code) {
 
 /** The main thing to press on a screen. */
 @Composable
-internal fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Signal, ink: Color = Color.White, height: Dp = 48.dp, size: Int = 19) {
+internal fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Signal, ink: Color = Color.White, height: Dp = 48.dp, size: Int = 19, pad: Dp = 18.dp) {
     Box(
-        modifier.height(height).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        modifier.height(height).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick).padding(horizontal = pad),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = style(size, FontWeight.Bold), color = ink, maxLines = 1) }
 }

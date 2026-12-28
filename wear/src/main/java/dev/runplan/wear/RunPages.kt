@@ -1,6 +1,8 @@
 package dev.runplan.wear
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,18 +24,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.CircularProgressIndicator
-import androidx.wear.compose.material.HorizontalPageIndicator
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Icon
-import androidx.wear.compose.material.PageIndicatorState
 import androidx.wear.compose.material.Text
+import dev.runplan.core.AfterRun
 import dev.runplan.core.Fmt
 import dev.runplan.core.PaceStatus
+import dev.runplan.core.RaceLive
 import dev.runplan.core.RecordPhase
 import dev.runplan.core.RunState
 import dev.runplan.core.RunStep
@@ -105,26 +111,37 @@ private fun Active(s: RunState, pause: () -> Unit, next: () -> Unit) {
     val pager = rememberPagerState { 2 }
     val ink = Color.White
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (s.stepProgress.isFinite()) CircularProgressIndicator(
-            progress = s.stepProgress.toFloat(), modifier = Modifier.fillMaxSize().padding(3.dp),
-            startAngle = 300f, endAngle = 240f, strokeWidth = 6.dp,
-            indicatorColor = zoneColor(s.zoneCode), trackColor = ink.copy(alpha = 0.18f),
-        )
+        if (s.stepProgress.isFinite()) Ring(s.stepProgress.toFloat(), zoneColor(s.zoneCode))
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (page == 0) StepNumbers(s, status, pause, next) else RunNumbers(s)
             }
         }
-        HorizontalPageIndicator(
-            object : PageIndicatorState {
-                override val pageCount = 2
-                override val pageOffset get() = pager.currentPageOffsetFraction
-                override val selectedPage get() = pager.currentPage
-            },
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp), selectedColor = ink, unselectedColor = ink.copy(alpha = 0.4f),
-        )
+        // which of the two pages this is, below the buttons
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(2) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (pager.currentPage == i) Color.White else Color.White.copy(alpha = 0.35f))) }
+        }
     }
 }
+
+/** How far through the step, round the edge: from the top right clockwise, with gaps for the words above and the buttons below. */
+@Composable
+private fun Ring(progress: Float, color: Color) {
+    Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+        val stroke = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
+        val half = 180f - TOP_GAP / 2 - BOTTOM_GAP / 2
+        // degrees clockwise from three o'clock, where each half starts
+        val starts = listOf(-90f + TOP_GAP / 2, 90f + BOTTOM_GAP / 2)
+        starts.forEach { drawArc(Color.White.copy(alpha = 0.18f), it, half, false, style = stroke) }
+        starts.forEachIndexed { i, from ->
+            val part = (progress.coerceIn(0f, 1f) * 2 - i).coerceIn(0f, 1f)
+            if (part > 0f) drawArc(color, from, half * part, false, style = stroke)
+        }
+    }
+}
+
+private const val TOP_GAP = 76f
+private const val BOTTOM_GAP = 80f
 
 @Composable
 private fun StepNumbers(s: RunState, status: PaceStatus, pause: () -> Unit, next: () -> Unit) {
@@ -133,21 +150,22 @@ private fun StepNumbers(s: RunState, status: PaceStatus, pause: () -> Unit, next
         s.paused -> "Paused" to null
         status == PaceStatus.SLOW -> "Speed up" to Amber
         status == PaceStatus.FAST -> "Ease off" to Blue
+        s.race != null -> s.race!!.let { it.words to if (it.aheadSec > -RaceLive.ON_PLAN_SEC) Good else Amber }
         else -> RunStep.shown(s.stepLabel) to null
     }
-    val pace by animateColorAsState(tint ?: Color.White, label = "pace")
+    val pace by animateColorAsState(if (status == PaceStatus.SLOW || status == PaceStatus.FAST) tint!! else Color.White, label = "pace")
     // an open step (to the hill, ready to race) ends when you tap Next
     val waits = !s.stepRemaining.isFinite() && s.nextLabel.isNotEmpty()
     val race = s.race
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             words, style = style(if (tint != null) 18 else 16, if (tint != null) FontWeight.Bold else FontWeight.SemiBold),
-            color = tint ?: Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(118.dp),
+            color = tint ?: Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(104.dp),
         )
-        Text(Fmt.pace(s.pace), style = style(48, FontWeight.Bold), color = pace)
+        Text(Fmt.pace(s.pace), style = style(48, FontWeight.Bold).copy(lineHeight = 46.sp), color = pace)
         Text(
             when {
-                race != null -> "On for ${Fmt.duration(race.finishSec)}, ${race.words.replaceFirstChar { it.lowercase() }}"
+                race != null -> "On for ${Fmt.duration(race.finishSec)}"
                 s.fast.isFinite() -> "Target ${Fmt.band(s.fast, s.slow)}"
                 else -> "${Fmt.km(s.distanceM)} km"
             },
@@ -193,8 +211,8 @@ private fun Paused(s: RunState, actions: WatchActions) {
         if (finishing) {
             Pill("Save run", { actions.record(RecordService.FINISH) }, Modifier.fillMaxWidth(0.8f))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("Discard", { actions.record(RecordService.DISCARD) }, color = Panel, ink = Red, size = 16)
-                Pill("Back", { finishing = false }, color = Panel, size = 16)
+                Pill("Discard", { actions.record(RecordService.DISCARD) }, Modifier.width(72.dp), color = Panel, ink = Red, size = 16, pad = 4.dp)
+                Pill("Back", { finishing = false }, Modifier.width(60.dp), color = Panel, size = 16, pad = 4.dp)
             }
         } else {
             Pill("Resume", { actions.record(RecordService.RESUME) }, Modifier.fillMaxWidth(0.84f))
@@ -206,27 +224,25 @@ private fun Paused(s: RunState, actions: WatchActions) {
 @Composable
 private fun Finished(v: RecordView, onPhone: Boolean, close: () -> Unit) {
     val run = v.run ?: return
-    val paced = run.steps.mapNotNull { it.onOrAhead }
     DoneNumbers(
-        run.metres, run.sec, if (paced.isEmpty()) null else "${paced.count { it }} of ${paced.size} on target",
-        if (onPhone) "On your phone" else "Saved. Goes to your phone when it's near", onPhone, close,
+        run.metres, run.sec, AfterRun.verdict(run.steps)?.let { it.text to (it.good != false) },
+        if (onPhone) "On your phone" else "Waiting for your phone", onPhone, close,
     )
 }
 
 @Composable
-private fun DoneNumbers(metres: Double, sec: Double, verdict: String?, where: String, there: Boolean, close: () -> Unit) {
-    Column(Modifier.padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun DoneNumbers(metres: Double, sec: Double, verdict: Pair<String, Boolean>?, where: String, there: Boolean, close: () -> Unit) {
+    Column(Modifier.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Done", style = style(16), color = Soft)
+        Text("${Fmt.km(metres)} km", style = style(36, FontWeight.Bold).copy(lineHeight = 36.sp), color = Color.White)
+        Text(Fmt.duration(sec), style = style(23, FontWeight.Bold), color = Color.White)
+        if (verdict != null) Text(verdict.first, style = style(16), color = if (verdict.second) Good else Amber)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_done), null, tint = Good, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Good job", style = style(18), color = Color.White)
+            if (there) { Icon(painterResource(R.drawable.ic_done), null, tint = Good, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(3.dp)) }
+            Text(where, style = style(14), color = if (there) Soft else Amber, maxLines = 1)
         }
-        Text("${Fmt.km(metres)} km", style = style(38, FontWeight.Bold), color = Color.White)
-        Text(Fmt.duration(sec), style = style(24, FontWeight.Bold), color = Color.White)
-        if (verdict != null) Text(verdict, style = style(16), color = Good)
-        Text(where, style = style(14), color = if (there) Soft else Amber, maxLines = 2)
-        Spacer(Modifier.height(6.dp))
-        Pill("OK", close, color = Panel, size = 16)
+        Spacer(Modifier.height(5.dp))
+        Pill("OK", close, Modifier.width(76.dp), color = Panel, size = 17)
     }
 }
 
