@@ -1,6 +1,6 @@
 # RunPlan: notes for Claude
 
-A free, Runna-style training plan and pace coach: an Android phone app (GPS and voice coaching) plus a Galaxy Watch (Wear OS) display. Thomas builds it for himself first, but other people may use it, so the app must stay free of jargon.
+A free, Runna-style training plan and pace coach: an Android phone app (GPS and voice coaching) plus a Galaxy Watch (Wear OS) display, and an iPhone app from the same code. Thomas builds it for himself first, but other people may use it, so the app must stay free of jargon.
 
 ## How changes ship
 
@@ -8,19 +8,24 @@ A free, Runna-style training plan and pace coach: an Android phone app (GPS and 
 - The phone app updates itself from that release (`data/Updater.kt`, versionCode = Actions run number).
 - Thomas tests on his own phone and watch, so a red build means nothing ships. Check CI after pushing: `gh run list -R spanalytic/runplan-app -L 1`.
 - Commit straight to `main`; that is the established flow here.
+- The iPhone app is built on a cloud Mac by `.github/workflows/ios.yml` (Thomas has a Windows PC, no Mac) and tried in the simulator; look at the `iphone-pictures` artifact after changing a screen. Nothing ships it yet: that needs an Apple developer account.
 
 ## Modules
 
 | Module | What it holds |
 |---|---|
-| `core` | Pure Kotlin, unit-tested: VDOT paces (`Vdot.kt`), plan rules (`PlanBuilder.kt`), run step engine and spoken cues (`RunEngine.kt`), GPS odometer (`Track.kt`), analytics (best efforts, climb), exports. **Put logic here, not in the app.** |
-| `app` | Compose UI (shared cards and charts in `ui/components`), home screen widgets (`widget/`), foreground `RunService` (GPS, barometer if present, TTS via `Speaker`), JSON storage (`Store.kt`), exports, Strava upload. |
+| `core` | Pure Kotlin (Multiplatform: JVM, iPhone, Apple Watch; no `java.*`), unit-tested: VDOT paces (`Vdot.kt`), plan rules (`PlanBuilder.kt`), run step engine and spoken cues (`RunEngine.kt`), GPS odometer (`Track.kt`), whole-run `Recorder` and `Coach`, analytics (best efforts, climb), exports, dates (`Day.kt`). **Put logic here, not in the app.** |
+| `shared` | Compose Multiplatform. Everything both phones have in common: the screens (`ui/`), JSON storage (`Store.kt`, through `Files`), exports, Strava file. What a phone does its own way is `Phone` (`RunPlan.kt`) or an `expect` in `ui/PhoneScreen.kt`, `MapPicture.kt`, `RouteMap.kt`. `iosMain` holds the iPhone's GPS, voice, maps (Apple Maps) and run host (`IosRun`). |
+| `app` | Android only: foreground `RunService` (GPS, barometer if present, TTS via `Speaker`), home screen widgets (`widget/`), watch link, updater, bug reports, `AndroidPhone`. |
+| `ios` | iPhone only: Swift shell and the Live Activity on the lock screen (`Live/`), made into an Xcode project by XcodeGen from `project.yml`. UI tests in `UITests/`. |
 | `wear` | Watch display and controls. Gets `RunState` from the phone in a compact wire format (`RunState.encode/decode`). |
 | `tools/runplan.py` | Python CLI the plan rules came from. **Keep it in step with `PlanBuilder.kt`**; a test checks that a hilly plan matches it week by week. |
 
 ## Testing without network
 
-The sandbox can't reach Maven or Google, so `gradle` can't build here. To compile and run the core tests, use the Kotlin compiler bundled with Gradle (`/opt/gradle-*/lib/kotlin-compiler-embeddable-*.jar`) with a small stand-in for `kotlin.test` (compile with `-Xallow-kotlin-package`) and a main that runs each `@Test` method by reflection. The app and wear modules can only be checked by CI.
+Core tests: `gradle :core:jvmTest`. On Linux `gradle :shared:compileKotlinIosSimulatorArm64` checks the iPhone's Kotlin (not Swift, and nothing runs); the rest needs the cloud Mac.
+
+If the sandbox can't reach Maven or Google, `gradle` can't build here. To compile and run the core tests, use the Kotlin compiler bundled with Gradle (`/opt/gradle-*/lib/kotlin-compiler-embeddable-*.jar`) with a small stand-in for `kotlin.test` (compile with `-Xallow-kotlin-package`) and a main that runs each `@Test` method by reflection. The app and wear modules can only be checked by CI.
 
 If the network is open (it was in Dec 2026), a full local build works: Gradle 8.11.1, JDK 17, and Android platform 36 with build-tools 35 from `sdkmanager`. Maven Central may answer 429; Google's mirror (`maven-central.storage-download.googleapis.com/maven2`) works through an init script.
 
@@ -57,10 +62,13 @@ If the network is open (it was in Dec 2026), a full local build works: Gradle 8.
 
 - **Progress tab** (`Progress.kt` in core, `ProgressTab.kt`). Look (Thomas, Dec 2026: "more graphics, less text"): a light plan card at the top (Thomas asked for light, not dark, to match the app; ring for the week of the plan, days to race day, a dot per day this week coloured by session and ticked when done, the next session drawn as its shape), stat tiles, this week as a bar per day plus short chips (`WeekSummary.days/chips`), a flame with 12 week blocks (`Progress.streakWeeks`), milestone medals (`Progress.badge`) with a bar to the next one, a "Right now → Race day" bar on the fitness card, a slower/on target/quicker gauge for the pace check (marker from the runs against the targets they were run to, kept inside the verdict's part: `Progress.gaugePosition`), best efforts as tiles. Prefer a picture or chip to a sentence on this page. Content: a plan card (week X of Y, sessions done, time to race day, next session), a plain-words summary of this week (or last week until this week has a run), a weekly streak and milestones, then for racers a pace check, fitness (while a plan is under way, the headline is the predicted time at the end of the plan (Thomas, Dec 2026): the race-day target, or quicker if the last 6 weeks' best effort projected over the weeks left says so (`Progress.endOfPlanSec`), with today's time as a secondary line; the predicted time from runs only counts once the first run is 6 weeks old, because early training efforts predict too slow), an easy-run trend, distance and best efforts. A streak week needs every planned session done (or one run in a week with nothing planned); the week under way never breaks it. The pace check judges the last 3 paced sessions (tempo, interval, race-type zones, 6 weeks) against the targets each step was run to (so sessions from before a pace change, e.g. an older plan, aren't judged by the new paces) and can suggest quicker or easier paces, at most 3% change to the recent race time, only when the runs also differ from the current paces the same way. Beginners see time, not km or paces: longest run without stopping (towards 30 min), time-based milestones, and a weekly time chart; no fitness, pace check or best efforts.
 
+- **iPhone** (Dec 2026): same screens, words and coaching as Android; only what Apple does differently differs. Maps are Apple's. The run is recorded by `Recorder` + `Coach` in `IosRun`, not a copy of `RunService`. Speech ducks music with a silent sound playing while it is held down, so Bluetooth doesn't drop the first word. The lock screen shows what's left, pace and workout time (`LockScreen.kt`, `Live/RunPlanLive.swift`). Strava: the TCX is saved to the Files app, then the web uploader opens inside the app (the Strava app can't import files). No widgets or watch yet.
+
 ## Conventions
 
 - The phone app is portrait only (`screenOrientation="portrait"` on `MainActivity`, Thomas, Nov 2026). The watch app needs no lock.
 - Plain-English UI and spoken text, British spelling, metric units.
 - Stored data is JSON (`state.json`) plus one CSV per GPS track. New fields need defaults so old saves still load. A damaged `state.json` is never overwritten: it is copied aside and `state.json.bak` (taken at each clean start) is used.
 - While a run records, `RunService` saves progress every 15 s (`run-in-progress.json` plus the track CSV). If the app dies mid-run, the next start saves the run from that file and tells the user. Bump `Store.ANALYTICS_VERSION` when derived numbers (best efforts, climb) are calculated differently, so saved runs get recalculated.
+- `material3` 1.4 made outlined buttons grey: use `colors = outlined()` (`Theme.kt`).
 - Add a core test with any engine or plan change.

@@ -3,6 +3,7 @@ package dev.runplan.app.run
 import dev.runplan.core.Fmt
 import dev.runplan.core.Glance
 import dev.runplan.core.RunState
+import dev.runplan.core.RunStep
 import dev.runplan.core.wallClockMs
 
 /**
@@ -41,9 +42,10 @@ data class LockScreenRun(
 
         fun of(s: RunState): LockScreenRun {
             val now = wallClockMs() / 1000.0
+            val step = RunStep.shown(s.stepLabel)
             val timed = s.stepRemaining.isFinite() && !s.remainingIsDistance
             return LockScreenRun(
-                step = if (s.paused) "Paused · ${s.stepLabel}" else s.stepLabel,
+                step = if (s.paused) "Paused · $step" else step,
                 left = when {
                     s.stepRemaining.isFinite() && (s.remainingIsDistance || s.paused) -> "${Glance.left(s)} left"
                     // a free run has nothing to count down: show how far instead

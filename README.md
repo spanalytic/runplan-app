@@ -1,6 +1,6 @@
 # RunPlan
 
-A free, rules-based training plan and pace coach for Android, with a Galaxy Watch (Wear OS) display.
+A free, rules-based training plan and pace coach for Android, with a Galaxy Watch (Wear OS) display. An iPhone version, built from the same code, is on its way.
 
 - **Plan:** answer six questions (recent race, goal, how hilly the race is, race day, run days, weekly km). You get a periodised plan of Base, Build, Peak and Taper, with training paces from the Daniels VDOT model. With hill sessions on, hill sprints replace some strides in Base and hill repeats replace some intervals in Build (more often for a hillier race); hills are run by effort, with no pace alerts. A hill session goes: 10 min easy, jog to the hill and tap Next, then for each rep a 10-second countdown, the rep, 10 s rest at the top, and jog back down, tapping Next at the bottom to start the next countdown.
 - **Run:** a 5-second countdown, then the phone records GPS and talks you through each step ("Rep 2 of 5, 5 minutes at 5:03 to 5:13"). It warns "speed up" or "ease off" when you leave the target band. Easy running has only a limit (no faster than marathon pace), with reminders spaced further apart each time. It announces kilometre splits on easy and long runs, "one minute" or "200 metres left in the workout" near the end, and finishes with "Workout complete", the last lap and a summary.
@@ -33,17 +33,27 @@ Before a run, open RunPlan on the watch. On the phone, tap **Start run**, wait f
 
 ## Build
 
-The project uses Gradle 8.11, AGP 8.7, Kotlin 2.1 and Compose. CI builds on every push to `main`. To build locally:
+Kotlin Multiplatform with Compose Multiplatform: Android and iPhone share the plan rules, the coaching and the screens. Gradle 8.11, JDK 17 and the Android SDK (platform 36).
 
 ```
-gradle :core:test :app:assembleDebug :wear:assembleDebug
+gradle :core:jvmTest :app:assembleDebug :wear:assembleDebug
+```
+
+The iPhone app needs a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```
+cd ios && xcodegen && open RunPlan.xcodeproj
 ```
 
 | Module | What it is |
 |---|---|
-| `core` | Pure Kotlin. VDOT, plan builder, run step engine and cues, GPS odometer, watch wire format. Unit-tested on the JVM. |
-| `app` | Phone app: Compose UI, foreground GPS service, text-to-speech, JSON storage, exports. |
+| `core` | Pure Kotlin. VDOT, plan builder, run step engine and cues, GPS odometer, recorder, watch formats. Unit-tested on the JVM and the iPhone simulator. |
+| `shared` | The screens, saved data, exports and Strava upload for both phones, and the iPhone's own GPS, voice and maps (`src/iosMain`). |
+| `app` | Android app: foreground GPS service, text-to-speech, home screen widgets, watch link, updater. |
 | `wear` | Wear OS display and controls over the Wearable Data Layer. |
+| `ios` | iPhone app: a thin Swift shell, the run on the lock screen, and the UI tests. |
+
+CI builds the Android apps on every push to `main`. It builds the iPhone app on a cloud Mac whenever its code changes, sets up a plan, opens every page and records a run in the simulator; the pictures are kept with the Actions run (`iphone-pictures`).
 
 The plan rules mirror `runplan.py`, the Python CLI this started from.
 
