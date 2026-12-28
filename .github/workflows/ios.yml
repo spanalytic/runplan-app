@@ -7,10 +7,6 @@ on:
     paths: ["core/**", "shared/**", "ios/**", "gradle/**", "*.gradle.kts", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -45,8 +41,8 @@ jobs:
           which xcodegen || brew install xcodegen
           mkdir -p "$SHOTS"
 
-      - name: Unit tests on the simulator (plan, run engine, recorder)
-        run: gradle :core:iosSimulatorArm64Test --stacktrace
+      - name: Unit tests on the simulator (plan, run engine, recorder, saved data)
+        run: gradle :core:iosSimulatorArm64Test :shared:iosSimulatorArm64Test --stacktrace
 
       - name: Build the app
         run: |
