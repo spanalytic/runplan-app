@@ -238,7 +238,7 @@ private fun PlanCard(plan: Plan, done: Set<String>, runs: List<RunSummary>, toda
 
 @Composable
 private fun NextSession(plan: Plan, w: Workout, today: Long) {
-    val whenText = if (w.epochDay == today) "Today" else if (w.epochDay == today + 1) "Tomorrow" else w.date.format(weekDay)
+    val whenText = if (w.epochDay == today) "Today" else if (w.epochDay == today + 1) "Tomorrow" else java.time.LocalDate.ofEpochDay(w.epochDay).format(weekDay)
     val (km, min) = remember(w, plan) { w.estimate(plan.paces) }
     val shape = remember(w, plan) { bars(w, plan.paces) }
     Spacer(Modifier.height(16.dp))

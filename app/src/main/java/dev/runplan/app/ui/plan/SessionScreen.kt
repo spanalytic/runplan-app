@@ -73,13 +73,13 @@ fun SessionScreen(id: String, onBack: () -> Unit, startRun: (String?) -> Unit) {
         if (w.type == SessionType.RACE) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Column(Modifier.padding(horizontal = 4.dp)) {
-                    Text(w.date.format(date), style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
+                    Text(java.time.LocalDate.ofEpochDay(w.epochDay).format(date), style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
                 }
                 RaceDay(plan!!, state.raceKit)
                 Spacer(Modifier.height(20.dp))
             }
         } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            Text("${w.date.format(date)}, week ${w.week}, ${w.phase.label.lowercase()}", style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
+            Text("${java.time.LocalDate.ofEpochDay(w.epochDay).format(date)}, week ${w.week}, ${w.phase.label.lowercase()}", style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
             Text(w.type.label, style = MaterialTheme.typography.displayMedium)
             if (w.moved) Text(movedNote(w), style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
             if (!done && Moves.choices(plan!!, w).size > 1) {

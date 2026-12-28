@@ -1,20 +1,24 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-
+// Shared by everything: the Android phone app and Wear OS watch (jvm), the iPhone app (ios) and an
+// Apple Watch app (watchos). Only plain Kotlin here, no java.* classes: see Day, Dates and Num.
 kotlin {
     jvmToolchain(17)
+    jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+
+    iosArm64()
+    iosSimulatorArm64()
+    watchosArm64()
+    watchosDeviceArm64()
+    watchosSimulatorArm64()
+
+    sourceSets {
+        commonTest.dependencies { implementation(kotlin("test")) }
+    }
 }
 
-dependencies {
-    testImplementation(kotlin("test"))
-}
-
-tasks.test {
-    useJUnitPlatform()
-}
+tasks.withType<Test>().configureEach { useJUnitPlatform() }

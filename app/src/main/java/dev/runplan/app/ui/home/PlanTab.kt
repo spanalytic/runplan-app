@@ -294,7 +294,7 @@ private fun RaceCard(p: Plan, race: Workout, open: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(p.profile.goal.label.let { if (it.endsWith("K")) "$it race" else it }, style = MaterialTheme.typography.titleMedium)
-            Text(race.date.format(shortDate), style = MaterialTheme.typography.bodySmall, color = Palette.Slate)
+            Text(java.time.LocalDate.ofEpochDay(race.epochDay).format(shortDate), style = MaterialTheme.typography.bodySmall, color = Palette.Slate)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(Fmt.duration(p.raceTargetSec), style = MaterialTheme.typography.headlineMedium, color = Palette.Signal)
@@ -416,7 +416,7 @@ private fun SessionRow(p: Plan, w: Workout, done: Boolean, run: RunRecord?, isTo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(34.dp)) {
-            Text(w.date.format(dow), style = MaterialTheme.typography.labelSmall, color = if (isToday) Palette.Signal else Palette.Slate)
+            Text(java.time.LocalDate.ofEpochDay(w.epochDay).format(dow), style = MaterialTheme.typography.labelSmall, color = if (isToday) Palette.Signal else Palette.Slate)
             Text("${w.date.dayOfMonth}", style = MaterialTheme.typography.headlineSmall, color = if (isToday) Palette.Signal else Palette.Ink)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
