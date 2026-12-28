@@ -83,4 +83,7 @@ dependencies {
     implementation(libs.play.services.wearable)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play.services)
+    // Not used directly: play-services-wearable brings a 2019 one that mishandles permission answers,
+    // and the release build's checks refuse it.
+    constraints { implementation(libs.androidx.fragment) }
 }
