@@ -51,7 +51,7 @@ internal class IosPhone : Phone {
     override val stravaHelp = "Open a run and tap Upload to Strava. RunPlan saves it on your iPhone as a TCX, with each step as a lap, " +
         "and opens Strava's uploader: choose the file there. No Strava subscription needed."
 
-    override val watchHelp: String? = null
+    override val hasWatch = false
 
     @Composable override fun AppSettings() {
         Text("Version $version", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)

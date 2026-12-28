@@ -31,11 +31,13 @@ interface Phone {
 
     /** How uploading to Strava works on this phone, for the Settings page. */
     val stravaHelp: String
-    /** What a watch can do with this phone, or null where there is no watch app yet. */
-    val watchHelp: String?
+    /** There is a watch app that shows this phone's runs. */
+    val hasWatch: Boolean
 
     /** The home screen widgets on the Settings page; nothing where there are none. */
     @Composable fun WidgetSettings() {}
+    /** How a watch fits in, on the Settings page; nothing where there is no watch app yet. */
+    @Composable fun WatchSettings() {}
     /** Version, updates and problem reports on the Settings page. */
     @Composable fun AppSettings()
 }

@@ -133,7 +133,7 @@ fun RunScreen(onSaved: (String) -> Unit, onDiscarded: () -> Unit) {
                     Text(if (s.gpsOk) "Ready" else "Finding GPS", style = Big, color = ink)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (s.gpsOk) "Start when you're moving off." + if (RunPlan.phone.watchHelp != null) " Open RunPlan on your watch to follow along." else ""
+                        if (s.gpsOk) "Start when you're moving off." + if (RunPlan.phone.hasWatch) " Open RunPlan on your watch to follow along." else ""
                         else "Stand still outside with a clear view of the sky. You can start now, but distance will be missing until GPS locks.",
                         style = MaterialTheme.typography.bodyLarge, color = sub,
                     )

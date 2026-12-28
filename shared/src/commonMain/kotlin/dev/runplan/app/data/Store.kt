@@ -29,6 +29,7 @@ import dev.runplan.core.SessionType
 import dev.runplan.core.Single
 import dev.runplan.core.Step
 import dev.runplan.core.StepKind
+import dev.runplan.core.WatchRun
 import dev.runplan.core.Workout
 import dev.runplan.core.Zone
 import dev.runplan.core.roundHalfUp
@@ -70,6 +71,12 @@ data class RunRecord(
     val facts: RunFacts get() = RunFacts(title, startMs, metres, steps, efforts.orEmpty())
 }
 
+/** A run as core's recorder hands it over, without the numbers worked out from its track. */
+fun WatchRun.toRecord() = RunRecord(
+    id = id, epochDay = epochDay, workoutId = workoutId, title = title, startMs = startMs, sec = sec, metres = metres,
+    steps = steps, splits = splits, startClockMs = startClockMs, stepStartsMs = stepStartsMs,
+)
+
 data class AppState(
     val profile: Profile? = null,
     val done: Set<String> = emptySet(),
@@ -87,6 +94,11 @@ data class AppState(
     val eased: Map<String, Int> = emptyMap(),
     /** Race-day kit list: ids ticked off. */
     val raceKit: Set<String> = emptySet(),
+    /**
+     * Ids of runs that came from the watch, newest first. A run stays listed after it is deleted, so the
+     * watch knows it was saved and it isn't brought back.
+     */
+    val watchRuns: List<String> = emptyList(),
 )
 
 /**
@@ -225,6 +237,20 @@ class Store(private val files: Files) : SynchronizedObject() {
                 done = r.workoutId?.let { st.done + it } ?: st.done,
             )
         }
+    }
+
+    /**
+     * Saves a run recorded on the watch, as if the phone had recorded it: it ticks off its session and gets
+     * the same numbers. Returns it, or null if it was already saved once. Call off the main thread.
+     */
+    fun addWatchRun(w: WatchRun): RunRecord? {
+        if (w.id in _state.value.watchRuns) return null
+        val (efforts, ascent) = analyse(w.points)
+        // the plan may have changed since the watch last heard from the phone
+        val r = w.toRecord().copy(workoutId = w.workoutId?.takeIf { _plan.value?.find(it) != null }, efforts = efforts, ascentM = ascent)
+        addRun(r, w.points)
+        update { it.copy(watchRuns = (listOf(w.id) + it.watchRuns).take(WATCH_RUNS_KEPT)) }
+        return r
     }
 
     fun deleteRun(id: String) {
@@ -399,6 +425,9 @@ class Store(private val files: Files) : SynchronizedObject() {
         /** 1: climb from distance-smoothed altitude, barometer when recorded (was GPS, 15 s smoothing, 2 m step). */
         const val ANALYTICS_VERSION = 1
 
+        /** How many watch runs the phone remembers having saved: far more than a watch could be holding. */
+        private const val WATCH_RUNS_KEPT = 200
+
         /** JSON has no NaN, so non-finite numbers are stored as null. */
         private fun num(d: Double): Any = if (d.isFinite()) d else JSONObject.NULL
         private fun JSONObject.dbl(k: String): Double = if (isNull(k)) Double.NaN else getDouble(k)
@@ -429,6 +458,7 @@ class Store(private val files: Files) : SynchronizedObject() {
             })
             put("eased", JSONObject().apply { s.eased.forEach { (id, percent) -> put(id, percent) } })
             put("raceKit", JSONArray(s.raceKit.toList()))
+            put("watchRuns", JSONArray(s.watchRuns))
             put("settings", JSONObject().apply {
                 put("voice", s.settings.voice)
                 put("paceAlerts", s.settings.paceAlerts)
@@ -511,7 +541,8 @@ class Store(private val files: Files) : SynchronizedObject() {
             } ?: emptyList()
             val eased = o.optJSONObject("eased")?.let { m -> m.keys().asSequence().associateWith { m.getInt(it) } } ?: emptyMap()
             val raceKit = o.optJSONArray("raceKit")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
-            return AppState(profile, done, settings, runs, o.optInt("analyticsVersion", 0), moves, kept, past, eased, raceKit)
+            val watchRuns = o.optJSONArray("watchRuns")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            return AppState(profile, done, settings, runs, o.optInt("analyticsVersion", 0), moves, kept, past, eased, raceKit, watchRuns)
         }
 
         fun workoutToJson(w: Workout): JSONObject = JSONObject().apply {

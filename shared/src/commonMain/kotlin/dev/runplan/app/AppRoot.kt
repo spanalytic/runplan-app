@@ -42,9 +42,10 @@ object Routes {
  * The whole app: every screen and how you get between them.
  * @param openRunSignal goes up each time something outside the app (a notification) asks for the run under way
  * @param startWorkout the session something outside the app (a widget) asked to start; [started] is told once it has been
+ * @param openSummary the run something outside the app (a notification) asked to see; [opened] is told once it has been
  */
 @Composable
-fun AppRoot(openRunSignal: Int = 0, startWorkout: String? = null, started: () -> Unit = {}) {
+fun AppRoot(openRunSignal: Int = 0, startWorkout: String? = null, started: () -> Unit = {}, openSummary: String? = null, opened: () -> Unit = {}) {
     val nav = rememberNavController()
     val state by RunPlan.store.state.collectAsStateWithLifecycle()
     val session by RunSession.view.collectAsStateWithLifecycle()
@@ -61,6 +62,13 @@ fun AppRoot(openRunSignal: Int = 0, startWorkout: String? = null, started: () ->
 
     LaunchedEffect(openRunSignal) {
         if (openRunSignal > 0 && runActive && nav.currentDestination?.route != Routes.RUN) nav.navigate(Routes.RUN)
+    }
+
+    LaunchedEffect(openSummary) {
+        val id = openSummary ?: return@LaunchedEffect
+        opened()
+        // not over a run under way, or one deleted since
+        if (!runActive && state.runs.any { it.id == id }) nav.navigate(Routes.summary(id))
     }
 
     LaunchedEffect(startWorkout) {

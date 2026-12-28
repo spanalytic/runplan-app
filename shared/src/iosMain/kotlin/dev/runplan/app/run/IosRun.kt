@@ -2,7 +2,7 @@ package dev.runplan.app.run
 
 import dev.runplan.app.RunAction
 import dev.runplan.app.RunPlan
-import dev.runplan.app.data.RunRecord
+import dev.runplan.app.data.toRecord
 import dev.runplan.core.Buzz
 import dev.runplan.core.Coach
 import dev.runplan.core.CoachSettings
@@ -13,7 +13,6 @@ import dev.runplan.core.RecordPhase
 import dev.runplan.core.Recorder
 import dev.runplan.core.RunStep
 import dev.runplan.core.SessionType
-import dev.runplan.core.WatchRun
 import dev.runplan.core.WatchSession
 import dev.runplan.core.Workout
 import dev.runplan.core.steadyClockMs
@@ -141,11 +140,6 @@ internal object IosRun {
         lockScreen.show(LockScreenRun.of(s))
     }
 
-    private fun record(w: WatchRun) = RunRecord(
-        id = w.id, epochDay = w.epochDay, workoutId = w.workoutId, title = w.title, startMs = w.startMs, sec = w.sec, metres = w.metres,
-        steps = w.steps, splits = w.splits, startClockMs = w.startClockMs, stepStartsMs = w.stepStartsMs,
-    )
-
     /** Save progress in the background; skipped if the last save is still being written. */
     private fun checkpoint() {
         val r = recorder?.takeIf { it.live } ?: return
@@ -154,7 +148,7 @@ internal object IosRun {
         val w = r.run()
         checkpointJob = RunPlan.scope.launch(Dispatchers.IO) {
             synchronized(checkpointLock) {
-                if (checkpointsOn) runCatching { RunPlan.store.saveCheckpoint(record(w), w.points) }
+                if (checkpointsOn) runCatching { RunPlan.store.saveCheckpoint(w.toRecord(), w.points) }
             }
         }
     }
@@ -163,7 +157,7 @@ internal object IosRun {
         stop()
         val w = r.run()
         val (efforts, ascent) = RunPlan.store.analyse(w.points)
-        RunPlan.store.addRun(record(w).copy(efforts = efforts, ascentM = ascent), w.points)
+        RunPlan.store.addRun(w.toRecord().copy(efforts = efforts, ascentM = ascent), w.points)
         RunPlan.store.clearCheckpoint()
         RunSession.update { it.copy(phase = RunPhase.SAVED, state = r.state(), savedRunId = w.id, countdown = 0) }
     }

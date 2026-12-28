@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -29,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlan
 import dev.runplan.app.data.BugReport
 import dev.runplan.app.data.Updater
+import dev.runplan.app.run.WatchStatus
+import dev.runplan.app.run.WatchSync
 import dev.runplan.app.ui.components.rememberToday
 import dev.runplan.app.ui.home.Action
 import dev.runplan.app.ui.home.Section
@@ -66,6 +69,24 @@ fun WidgetGallery() {
         Sample(WidgetKind.COUNTDOWN, Modifier.weight(1f))
         Sample(WidgetKind.WEEK, Modifier.weight(1f))
     }
+}
+
+/** How a watch fits in, and whether one is set up. */
+@Composable
+fun Watch() {
+    val ctx = LocalContext.current
+    val status by produceState<WatchStatus?>(null) { value = WatchSync.status(ctx) }
+    Section("Watch")
+    when (status) {
+        WatchStatus.READY -> Text("Your watch has RunPlan and your plan.", style = MaterialTheme.typography.titleMedium, color = Palette.GoodText)
+        WatchStatus.NOT_INSTALLED -> Text("RunPlan isn't on your watch yet.", style = MaterialTheme.typography.titleMedium)
+        else -> {}
+    }
+    Text(
+        "Press Start wherever you like. Start on your Galaxy Watch and you can leave your phone at home: the run comes over when " +
+            "they're next together. Start on your phone and the watch shows the run and buzzes at every change.",
+        style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
+    )
 }
 
 private sealed interface UpdateState {

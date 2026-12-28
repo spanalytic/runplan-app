@@ -41,7 +41,11 @@ data class WatchPlan(
     val voice: Boolean = true,
     val paceAlerts: Boolean = true,
     val splits: Boolean = true,
+    /** Ids of watch runs the phone has saved, newest first. The watch keeps each run until its id is here. */
+    val saved: List<String> = emptyList(),
 ) {
+    val coach: CoachSettings get() = CoachSettings(voice, paceAlerts, splits)
+
     fun on(epochDay: Long): WatchSession? = sessions.firstOrNull { it.epochDay == epochDay }
 
     /** The next session still to do after [epochDay]. */
@@ -52,6 +56,7 @@ data class WatchPlan(
 
     fun encode(): ByteArray = buildString {
         append(row(MAGIC, VERSION, flag(voice), flag(paceAlerts), flag(splits))).append('\n')
+        append(row("R", *saved.toTypedArray())).append('\n')
         for (s in sessions) {
             append(row("S", s.id, s.epochDay, s.title, s.about, flag(s.done))).append('\n')
             for (t in s.steps) append(
@@ -70,8 +75,8 @@ data class WatchPlan(
         const val DAYS = 14
 
         /** The sessions from Monday of [today]'s week to [DAYS] from now, as [plan] shows them. */
-        fun of(plan: Plan, done: Set<String>, today: Long, voice: Boolean, paceAlerts: Boolean, splits: Boolean) = WatchPlan(
-            plan.workouts.filter { it.epochDay in Analytics.mondayOf(today)..today + DAYS }.sortedBy { it.epochDay }.map { w ->
+        fun of(plan: Plan?, done: Set<String>, today: Long, coach: CoachSettings, saved: List<String> = emptyList()) = WatchPlan(
+            if (plan == null) emptyList() else plan.workouts.filter { it.epochDay in Analytics.mondayOf(today)..today + DAYS }.sortedBy { it.epochDay }.map { w ->
                 val (km, min) = w.estimate(plan.paces)
                 val time = "About ${Fmt.estimate(min * 60)}"
                 WatchSession(
@@ -80,7 +85,7 @@ data class WatchPlan(
                     RunStep.flatten(w, plan.paces), w.id in done,
                 )
             },
-            voice, paceAlerts, splits,
+            coach.voice, coach.paceAlerts, coach.splits, saved,
         )
 
         /** Null if it isn't a plan. A session with a step this version can't read is left out. */
@@ -92,10 +97,12 @@ data class WatchPlan(
             var cur: WatchSession? = null
             var steps = ArrayList<RunStep>()
             var ok = true
+            var saved = emptyList<String>()
             fun close() { cur?.let { if (ok && steps.isNotEmpty()) out += it.copy(steps = steps) } }
             for (l in lines.drop(1)) {
                 val f = l.split(SEP)
                 when (f[0]) {
+                    "R" -> saved = f.drop(1).filter { it.isNotEmpty() }
                     "S" -> {
                         close()
                         steps = ArrayList(); ok = true
@@ -111,7 +118,7 @@ data class WatchPlan(
                 }
             }
             close()
-            return WatchPlan(out, head.getOrNull(2) != "0", head.getOrNull(3) != "0", head.getOrNull(4) != "0")
+            return WatchPlan(out, head.getOrNull(2) != "0", head.getOrNull(3) != "0", head.getOrNull(4) != "0", saved)
         }
     }
 }

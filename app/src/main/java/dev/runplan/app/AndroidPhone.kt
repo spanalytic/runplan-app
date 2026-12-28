@@ -14,6 +14,7 @@ import dev.runplan.app.data.Strava
 import dev.runplan.app.run.RunService
 import dev.runplan.app.ui.AppUpdate
 import dev.runplan.app.ui.ReportProblem
+import dev.runplan.app.ui.Watch
 import dev.runplan.app.ui.WidgetGallery
 import java.io.File
 
@@ -82,9 +83,11 @@ class AndroidPhone(private val ctx: Context) : Phone {
     override val stravaHelp = "Open a run and tap Upload to Strava. RunPlan saves it to Downloads as a TCX, with each step as a lap, " +
         "and opens Strava's uploader: choose the file there. No Strava subscription needed."
 
-    override val watchHelp = "Install RunPlan on your Galaxy Watch and open it before you start. It shows your step, target and pace, buzzes on every change, and can pause or skip a step."
+    override val hasWatch = true
 
     @Composable override fun WidgetSettings() = WidgetGallery()
+
+    @Composable override fun WatchSettings() = Watch()
 
     @Composable override fun AppSettings() {
         AppUpdate()

@@ -44,6 +44,7 @@ import dev.runplan.core.StepResult
 import dev.runplan.core.TrackPoint
 import dev.runplan.core.WearPaths
 import dev.runplan.core.Workout
+import dev.runplan.voice.Speaker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

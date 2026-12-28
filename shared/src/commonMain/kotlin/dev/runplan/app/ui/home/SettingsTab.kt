@@ -115,10 +115,7 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
         Section("Strava")
         Text(RunPlan.phone.stravaHelp, style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
 
-        RunPlan.phone.watchHelp?.let {
-            Section("Watch")
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)
-        }
+        RunPlan.phone.WatchSettings()
 
         Section("App")
         RunPlan.phone.AppSettings()

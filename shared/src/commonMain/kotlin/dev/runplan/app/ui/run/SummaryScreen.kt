@@ -197,7 +197,7 @@ private fun RunPage(r: RunRecord, state: AppState, plan: Plan?, track: List<Trac
     val race = r.steps.firstOrNull { it.zoneCode == Zone.G.code }
     val verdict = remember(r) { AfterRun.verdict(r.steps) }
     Column(Modifier.padding(horizontal = 4.dp)) {
-        Text(Day(r.epochDay).format(date), style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
+        Text(Day(r.epochDay).format(date) + if (r.id in state.watchRuns) ", from your watch" else "", style = MaterialTheme.typography.titleSmall, color = Palette.Slate)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(r.title, style = MaterialTheme.typography.displaySmall)
             if (verdict != null) Chip(verdict.text, verdict.good, Modifier.align(Alignment.CenterVertically))
