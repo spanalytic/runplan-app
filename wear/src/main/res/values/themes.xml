@@ -1,0 +1,7 @@
+<resources>
+    <!-- Swiping back is handled in the app, so a sweaty wrist can't close a run. -->
+    <style name="Theme.RunPlan" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowSwipeToDismiss">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

@@ -1,1 +1,7 @@
-<resources><string name="app_name">RunPlan</string></resources>
+<resources>
+    <string name="app_name">RunPlan</string>
+    <!-- how the phone tells that RunPlan is on the watch -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>runplan_watch</item>
+    </string-array>
+</resources>

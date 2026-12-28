@@ -305,12 +305,21 @@ class Odometer(private val maxAccuracy: Float = 25f, private val tauSec: Double 
     }
 }
 
-/** Message paths shared by the phone and watch apps. */
+/** Message and data paths shared by the phone and watch apps. */
 object WearPaths {
+    /** A run recorded on the phone, shown on the watch once a second, and the watch's buttons for it. */
     const val STATE = "/runplan/state"
     const val COMMAND = "/runplan/cmd"
     const val CMD_PAUSE = "pause"
     const val CMD_RESUME = "resume"
     const val CMD_SKIP = "skip"
     const val CMD_START = "start"
+
+    /** Watch to phone, when its app opens: send the latest plan. */
+    const val HELLO = "/runplan/hello"
+    /** Phone to watch: a [WatchPlan]. */
+    const val PLAN = "/runplan/plan"
+    /** Watch to phone: RUN/<id> holds a zipped [WatchRun] as the asset [RUN_ASSET]. */
+    const val RUN = "/runplan/run"
+    const val RUN_ASSET = "run"
 }

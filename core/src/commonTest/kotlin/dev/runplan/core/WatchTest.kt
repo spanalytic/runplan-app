@@ -19,7 +19,7 @@ class WatchTest {
     private val plan = PlanBuilder.build(profile)
 
     private fun send(p: Plan, today: Long, done: Set<String> = emptySet()) =
-        WatchPlan.of(p, done, today, voice = true, paceAlerts = false, splits = true)
+        WatchPlan.of(p, done, today, CoachSettings(voice = true, paceAlerts = false, splits = true), listOf("1798000000000", "1797000000000"))
 
     @Test fun planArrivesOnTheWatchUnchanged() {
         val beginner = PlanBuilder.build(profile.copy(level = Level.BEGINNER, days = listOf(1, 3, 5), hills = false))
@@ -55,6 +55,8 @@ class WatchTest {
     @Test fun damagedOrNewerPlansDontBreakTheWatch() {
         assertNull(WatchPlan.decode("nonsense".encodeToByteArray()))
         assertNull(WatchPlan.decode(ByteArray(0)))
+        val none = WatchPlan.of(null, emptySet(), 20_000, CoachSettings())     // no plan on the phone yet
+        assertEquals(none, WatchPlan.decode(none.encode()))
         val sent = send(plan, plan.workouts.first().epochDay)
         val text = sent.encode().decodeToString()
         // a line and a field a newer phone might add

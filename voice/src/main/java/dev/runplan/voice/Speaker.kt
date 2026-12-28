@@ -1,4 +1,4 @@
-package dev.runplan.app.run
+package dev.runplan.voice
 
 import android.content.Context
 import android.media.AudioAttributes
@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.runplan.core.LeadIn
+import dev.runplan.core.Voice
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -22,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * quiet for a while, as through a hill sprint. Cues queue rather than interrupt, so the
  * "10 seconds, next…" warning is never cut off by the step change that follows it.
  */
-class Speaker(context: Context) {
+class Speaker(context: Context) : Voice {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attrs = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -77,7 +78,7 @@ class Speaker(context: Context) {
     }
 
     /** @param interrupt drop anything still queued (only for pause/resume). */
-    fun speak(text: String, interrupt: Boolean = false) {
+    override fun speak(text: String, interrupt: Boolean) {
         if (text.isBlank()) return
         if (!ready) { synchronized(queued) { queued += text to interrupt }; return }
         if (interrupt) {
@@ -100,7 +101,7 @@ class Speaker(context: Context) {
      * Keep audio focus (music ducked) across several short utterances, e.g. the start countdown,
      * so the music doesn't bob up and down between words and each word plays without a lead-in.
      */
-    fun hold() {
+    override fun hold() {
         if (held || !ready) return
         held = true
         val idle = pending.get() == 0
@@ -112,7 +113,7 @@ class Speaker(context: Context) {
     }
 
     /** End a [hold]; focus is released once anything still queued has been spoken. */
-    fun unhold() {
+    override fun unhold() {
         if (!held) return
         held = false
         release("hold")

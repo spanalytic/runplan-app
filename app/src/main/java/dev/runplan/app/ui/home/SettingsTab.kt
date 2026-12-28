@@ -50,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlanApp
 import dev.runplan.app.data.BugReport
 import dev.runplan.app.data.Updater
+import dev.runplan.app.run.WatchStatus
+import dev.runplan.app.run.WatchSync
 import kotlinx.coroutines.launch
 import dev.runplan.app.ui.theme.Palette
 import dev.runplan.core.Distance
@@ -131,10 +133,7 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
         )
 
         Section("Watch")
-        Text(
-            "Install RunPlan on your Galaxy Watch and open it before you start. It shows your step, target and pace, buzzes on every change, and can pause or skip a step.",
-            style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
-        )
+        Watch()
 
         Section("App")
         AppUpdate()
@@ -155,6 +154,23 @@ fun SettingsTab(modifier: Modifier, editPlan: () -> Unit, newPlan: () -> Unit) {
         text = { Text("Your current plan and its completed sessions will be cleared. Runs stay in your history.") },
         confirmButton = { TextButton(onClick = { confirmNew = false; newPlan() }) { Text("Start new plan") } },
         dismissButton = { TextButton(onClick = { confirmNew = false }) { Text("Keep this plan") } },
+    )
+}
+
+/** How a watch fits in, and whether one is set up. */
+@Composable
+private fun Watch() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val status by androidx.compose.runtime.produceState<WatchStatus?>(null) { value = WatchSync.status(ctx) }
+    when (status) {
+        WatchStatus.READY -> Text("Your watch has RunPlan and your plan.", style = MaterialTheme.typography.titleMedium, color = Palette.GoodText)
+        WatchStatus.NOT_INSTALLED -> Text("RunPlan isn't on your watch yet.", style = MaterialTheme.typography.titleMedium)
+        else -> {}
+    }
+    Text(
+        "Press Start wherever you like. Start on your Galaxy Watch and you can leave your phone at home: the run comes over when " +
+            "they're next together. Start on your phone and the watch shows the run and buzzes at every change.",
+        style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
     )
 }
 
