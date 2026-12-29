@@ -54,29 +54,24 @@ final class RunPlanWatchUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Past the questions the first run brings up, to a GPS fix. The question about Health belongs to another
-    /// app, so where its buttons can't be found it is answered by where they are, and closed as a last resort:
-    /// a run is recorded without Health too.
+    /// Past the question about Health that the first run brings up, to a GPS fix. The question belongs to the
+    /// watch itself (Carousel), not to the app. If it can't be answered it is closed: a run is recorded without it too.
     private func ready() {
-        let owners = [app] + ["com.apple.Carousel", "com.apple.HealthPrivacyService", "com.apple.NanoHealthPrivacy"].map { XCUIApplication(bundleIdentifier: $0) }
-        let answers = ["Allow While Using App", "Review", "Turn On All", "All Requested Data", "Next", "Allow", "Done"]
-        for i in 0..<12 {
+        let watch = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
+        let all = watch.cells["UIA.Health.WatchAuthSheet.SwitchCellALL_REQUESTED_DATA"].firstMatch
+        for i in 0..<16 {
             if app.staticTexts["Ready"].waitForExistence(timeout: 5) { shot("3-ready"); return }
+            if app.staticTexts["Finding GPS"].exists { shot("3-finding"); continue }
             shot("3-asked-\(i)")
-            if app.staticTexts["Finding GPS"].exists { continue }
-            if i < 3 { print("On screen, \(i):\n\(owners[1].debugDescription)") }
-            if let b = owners.lazy.flatMap({ o in answers.lazy.map { o.buttons[$0].firstMatch } }).first(where: { $0.exists && $0.isHittable }) {
-                print("Answered with \(b.label)"); b.tap()
-            } else if i < 8 {
-                app.swipeUp(); sleep(1); point(0.5, 0.85).tap()
-            } else {
-                point(0.1, 0.1).tap()
-            }
+            let button = ["Review", "Next", "Allow", "Done"].map { watch.buttons[$0].firstMatch }.first { $0.exists && $0.isHittable }
+            print("Question \(i): switch \(all.exists ? "\(all.value ?? "")" : "none"), buttons \(watch.buttons.allElementsBoundByIndex.map { $0.label })")
+            if i > 11 { watch.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.12)).tap() }
+            else if all.exists && all.isHittable && "\(all.value ?? "")" == "0" { all.tap() }
+            else if let button { button.tap() }
+            else { watch.swipeUp(velocity: .slow) }
         }
-        XCTFail("Never got a GPS fix:\n\(app.debugDescription)")
+        XCTFail("Never got a GPS fix:\n\(watch.debugDescription)\n\(app.debugDescription)")
     }
-
-    private func point(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
 
     private func finish(_ name: String) {
         tap("Pause"); see("Paused"); shot("\(name)-10-paused")
