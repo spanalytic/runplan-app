@@ -443,7 +443,8 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
     private var lastAlertMs = -1_000_000L
     private var alertsThisStep = 0
     private val said = HashSet<String>()
-    private val recent = ArrayDeque<Pair<Long, Double>>()   // (elapsed ms, distance) for the last 50 s
+    /** (elapsed ms, distance) each time the distance moved, for the last 50 s. */
+    private val recent = ArrayDeque<Pair<Long, Double>>()
     private var nextSplitKm = 1
     private var lastSplitMs = 0L
     private var stepSplitKm = 1
@@ -485,12 +486,17 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
     /** Pace for spoken alerts: over a longer window, so GPS wobble and corners don't trigger them. NaN until there is enough. */
     private fun alertPace(): Double = paceOver(ALERT_WINDOW_MS, ALERT_WINDOW_MS / 2000.0, 40.0)
 
-    /** Distance over the last [windowMs] (or since the step started); NaN with less than [minSec] or [minM]. */
+    /**
+     * Distance over the last [windowMs] (or since the step started); NaN with less than [minSec] or [minM].
+     * Measured from one GPS fix to another: between them the clock runs on but the distance doesn't, which
+     * made a steady runner look slow for a moment ("Speed up" on and off early in an interval).
+     */
     private fun paceOver(windowMs: Long, minSec: Double, minM: Double): Double {
-        val since = maxOf(stepStartMs, elapsedMs - windowMs)
+        val end = recent.lastOrNull() ?: return Double.NaN
+        val since = maxOf(stepStartMs, end.first - windowMs)
         val start = recent.firstOrNull { it.first >= since } ?: return Double.NaN
-        val sec = (elapsedMs - start.first) / 1000.0
-        val m = distanceM - start.second
+        val sec = (end.first - start.first) / 1000.0
+        val m = end.second - start.second
         return if (sec >= minSec && m >= minM) sec / (m / 1000) else Double.NaN
     }
 
@@ -527,7 +533,8 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
         this.elapsedMs = elapsedMs
         this.distanceM = distanceM
         this.pace = pace
-        recent.addLast(elapsedMs to distanceM)
+        // standing still counts too: no movement for a few seconds is a reading in itself
+        if (recent.lastOrNull().let { it == null || distanceM != it.second || elapsedMs - it.first >= STILL_MS }) recent.addLast(elapsedMs to distanceM)
         while (recent.size > 2 && elapsedMs - recent.first().first > ALERT_WINDOW_MS + 5_000) recent.removeFirst()
         val cues = ArrayList<Cue>()
 
@@ -639,6 +646,7 @@ class RunEngine(val title: String, val steps: List<RunStep>) {
         /** Spoken pace alerts: how far past the target (s/km), over what window, for how long, how often. */
         const val ALERT_MARGIN = 15.0
         const val ALERT_WINDOW_MS = 45_000L
+        private const val STILL_MS = 3_000L
         const val ALERT_SETTLE_MS = 45_000L
         const val ALERT_SUSTAIN_MS = 20_000L
         const val ALERT_GAP_MS = 90_000L

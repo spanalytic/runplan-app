@@ -289,4 +289,25 @@ class WatchTest {
         assertEquals("I", WatchFace.zone(s))
         assertEquals("", WatchFace.zone(WatchSession.free(w.epochDay)))
     }
+
+    /** The clock ticks several times between two GPS fixes; that alone must not look like slowing down. */
+    @Test fun steadyPaceIsNeverCalledSlow() {
+        var now = 1000L
+        val speed = 1000.0 / 324
+        val session = WatchSession.free(0).copy(steps = listOf(
+            RunStep("Warm-up", StepKind.WARMUP, 40.0, null, null, Double.NaN, Double.NaN),
+            RunStep("Rep 1 of 1", StepKind.INTERVAL, 60.0, null, Zone.I, 318.0, 330.0),
+            RunStep("Cool-down", StepKind.COOLDOWN, 60.0, null, null, Double.NaN, Double.NaN),
+        ))
+        val r = Recorder(session, { now }, { now })
+        r.start()
+        val seen = HashSet<PaceStatus>()
+        while (now < 100_000) {
+            now += 250
+            if (now % 1000 == 0L) r.fix(TrackPoint(now, speed * now / 1000 / 111_320, 0.0, 0.0, 5f, speed.toFloat(), 0.3f))
+            r.tick()
+            r.state().let { if (it.stepIndex == 1) seen += it.status }
+        }
+        assertEquals(setOf(PaceStatus.IN_BAND), seen)
+    }
 }
