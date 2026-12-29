@@ -54,7 +54,7 @@ fun rememberBackupRestorer(onRestored: () -> Unit = {}): () -> Unit {
             }
             RunPlan.phone.say(
                 result.fold(
-                    { n -> "Backup restored: your plan and ${runs(n)}." },
+                    { n -> if (n == 0) "Backup restored: your plan. No new runs in it." else "Backup restored: your plan and ${runs(n)}." },
                     { e -> (e as? BackupException)?.message ?: "Couldn't read that file." },
                 ),
             )

@@ -121,6 +121,7 @@ final class RunPlanUITests: XCTestCase {
         app.activate()
 
         tap("Pause"); sleep(2); shot("run-9-paused"); tap("Resume")
+        sleep(20)   // long enough for "One minute left."
         tap("Skip step"); sleep(12)
         tap("Finish"); see("Finish this run?"); shot("run-10-finish")
         tap("Save run")
