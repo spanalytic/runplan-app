@@ -10,6 +10,8 @@ This policy covers the RunPlan phone apps for Android and iPhone, and the RunPla
 
 RunPlan uses your phone's precise location while you record a run, to measure your distance and pace and to draw your route. This carries on in the background, with the screen off or another app open, until you finish the run. RunPlan doesn't use your location at any other time.
 
+The watch app can record a run by itself. It then uses the watch's location in the same way, only while it records.
+
 Your routes are saved on your phone. They aren't sent to the developer.
 
 ## What is saved on your phone
@@ -19,11 +21,13 @@ Your routes are saved on your phone. They aren't sent to the developer.
 - your settings
 - details of the last crash, if the app has crashed
 
+A run recorded on your watch stays on the watch until your phone has saved it, and is then removed from the watch.
+
 ## What leaves your phone
 
 - **Maps on Android.** To draw a map, RunPlan downloads map images from [OpenStreetMap](https://www.openstreetmap.org). OpenStreetMap receives your internet address and which area of the map was asked for, which is the area around your run. It doesn't receive your route. See the [OpenStreetMap privacy policy](https://osmfoundation.org/wiki/Privacy_Policy).
 - **Maps on iPhone.** Maps come from Apple Maps. Apple is asked for the map of the area around your run. RunPlan draws your route on it itself, on your phone. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
-- **Your watch.** During a run, your pace, time and current step are sent to your own watch through Google's Wear OS service.
+- **Your watch.** Your phone sends your own watch the sessions in your plan and your coaching settings, and, during a run, your pace, time and current step. A run recorded on the watch, including its route, is sent to your own phone. Both go through Google's Wear OS service, and to nowhere else.
 - **Your phone's own backup.** If you have backup turned on in your phone's settings, Android may keep a copy of the app's data in your own Google account, and an iPhone in your own iCloud account. The developer can't see it.
 
 These only happen when you choose them:
