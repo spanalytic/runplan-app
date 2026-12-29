@@ -69,6 +69,7 @@ internal object IosRun {
         val r = Recorder(session(id), ::steadyClockMs, ::wallClockMs)
         recorder = r
         location.start()
+        voice   // made now, as it takes a moment: the countdown starts the second they press Start
         RunSession.set(SessionView(RunPhase.READY, r.session.id, r.session.steps, r.state()))
         ticker = RunPlan.scope.launch {
             var lastPublish = 0L

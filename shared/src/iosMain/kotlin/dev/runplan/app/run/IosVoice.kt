@@ -6,8 +6,10 @@ import dev.runplan.app.data.toNSData
 import dev.runplan.core.LeadIn
 import dev.runplan.core.Voice
 import dev.runplan.core.steadyClockMs
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
+import kotlinx.cinterop.useContents
 import platform.AVFAudio.AVAudioPlayer
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryOptionDuckOthers
@@ -28,6 +30,7 @@ import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSRange
 import platform.darwin.NSObject
 import kotlin.experimental.ExperimentalNativeApi
 
@@ -49,7 +52,7 @@ internal class IosVoice : Voice {
     private var ducking = false
     private var lastDoneMs = 0L
     /** Kept here: the synthesizer only holds it weakly. */
-    private val ended = Ended(::done)
+    private val ended = Ended(::done) { u, at -> if (u.speechString.length < 40) note("Word $at of ${u.speechString}") }
 
     init {
         session.setCategory(AVAudioSessionCategoryPlayback, AVAudioSessionModeVoicePrompt, AVAudioSessionCategoryOptionDuckOthers, null)
@@ -123,12 +126,15 @@ internal class IosVoice : Voice {
     private fun note(what: String) { if (Platform.isDebugBinary) NSLog("Voice. " + what.replace("%", "%%")) }
 
     /** Told by the iPhone when each sentence ends. */
-    private class Ended(val done: (AVSpeechUtterance) -> Unit) : NSObject(), AVSpeechSynthesizerDelegateProtocol {
+    private class Ended(val done: (AVSpeechUtterance) -> Unit, val word: (AVSpeechUtterance, Int) -> Unit) : NSObject(), AVSpeechSynthesizerDelegateProtocol {
         @ObjCSignatureOverride
         override fun speechSynthesizer(synthesizer: AVSpeechSynthesizer, didFinishSpeechUtterance: AVSpeechUtterance) = done(didFinishSpeechUtterance)
 
         @ObjCSignatureOverride
         override fun speechSynthesizer(synthesizer: AVSpeechSynthesizer, didCancelSpeechUtterance: AVSpeechUtterance) = done(didCancelSpeechUtterance)
+
+        override fun speechSynthesizer(synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString: CValue<NSRange>, utterance: AVSpeechUtterance) =
+            word(utterance, willSpeakRangeOfSpeechString.useContents { location.toInt() })
     }
 
     private companion object {
