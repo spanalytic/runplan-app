@@ -17,7 +17,9 @@ final class RunPlanUITests: XCTestCase {
         see("What's a recent race or all-out effort?")
         let boxes = app.textFields.count > 0 ? app.textFields : app.textViews
         XCTAssertGreaterThanOrEqual(boxes.count, 3, app.debugDescription)
-        boxes.element(boundBy: 1).tap(); app.typeText("27")
+        boxes.element(boundBy: 1).tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 20)   // slow to come the first time, and what's typed before it is lost
+        app.typeText("27")
         boxes.element(boundBy: 2).tap(); app.typeText("30")
         see("That predicts")
         shot("setup-2-fitness")
