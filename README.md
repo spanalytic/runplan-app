@@ -58,10 +58,11 @@ There are two versions of each Android app. `direct` is the one on the GitHub re
 | `shared` | The screens, saved data, exports and Strava upload for both phones, and the iPhone's own GPS, voice and maps (`src/iosMain`). |
 | `app` | Android app: foreground GPS service, text-to-speech, home screen widgets, watch link, updater. |
 | `wear` | Wear OS app: records runs, sends them to the phone, and shows runs the phone is recording. |
-| `ios` | iPhone app: a thin Swift shell, the run on the lock screen, and the UI tests. |
+| `applewatch` | Apple Watch app, apart from its screens: GPS, voice, buzzes, saving, and the link to the iPhone. |
+| `ios` | iPhone app: a thin Swift shell, the run on the lock screen, and the UI tests. The Apple Watch app's screens are in `Watch/`. |
 | `voice` | Text-to-speech for the spoken cues, used by the phone and the watch. |
 
-CI builds the Android apps on every push to `main`. It builds the iPhone app on a cloud Mac whenever its code changes, sets up a plan, opens every page and records a run in the simulator; the pictures are kept with the Actions run (`iphone-pictures`).
+CI builds the Android apps on every push to `main`. It builds the iPhone app on a cloud Mac whenever its code changes, sets up a plan, opens every page and records a run in the simulator; the pictures are kept with the Actions run (`iphone-pictures`). The Apple Watch app is built and tried the same way, alone and paired with an iPhone (`watch-pictures`, `pair-pictures`).
 
 The plan rules mirror `runplan.py`, the Python CLI this started from.
 

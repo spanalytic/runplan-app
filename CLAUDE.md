@@ -28,7 +28,8 @@ Keep differences inside `src/direct` and `src/play`, not in shared code. `PRIVAC
 | `app` | Android only: foreground `RunService` (GPS, barometer if present, TTS via `Speaker`), home screen widgets (`widget/`), watch link, updater, bug reports, `AndroidPhone`. |
 | `voice` | Android library with `Speaker` (text-to-speech, audio focus), used by `app` and `wear`. |
 | `wear` | Galaxy Watch app. Records runs itself (`RecordService`, on core's `Recorder` and `Coach`) and sends them to the phone (`PhoneLink`). While the phone records, it shows that run: `RunState` arrives in a compact wire format (`RunState.encode/decode`). |
-| `ios` | iPhone only: Swift shell and the Live Activity on the lock screen (`Live/`), made into an Xcode project by XcodeGen from `project.yml`. UI tests in `UITests/`. |
+| `applewatch` | Apple Watch app, apart from its screens, in Kotlin: `WatchApp` is what the screens see; GPS, voice, buzzes, `WatchStore` (the same files as `wear`), `PhoneLink`. Runs on core's `Recorder` and `Coach`. |
+| `ios` | iPhone only: Swift shell and the Live Activity on the lock screen (`Live/`), made into an Xcode project by XcodeGen from `project.yml`. UI tests in `UITests/`. The Apple Watch app's SwiftUI screens are in `Watch/`, their tests in `WatchUITests/`; it is built into the iPhone app and `.github/workflows/apple-watch.yml` tries it alone and paired with an iPhone. |
 | `tools/runplan.py` | Python CLI the plan rules came from. **Keep it in step with `PlanBuilder.kt`**; a test checks that a hilly plan matches it week by week. |
 
 ## Testing without network
@@ -78,6 +79,8 @@ If the network is open (it was in Dec 2026), a full local build works: Gradle 8.
   - **Watch recording:** GPS comes straight from the watch, not Health Services, which hands over data in batches while the screen is off and would make distance steps and pace alerts late. Climb uses the watch's barometer. Cues are spoken only when headphones are connected to the watch; otherwise it buzzes. The run is written to the watch as it goes, so one that is cut off is kept.
   - **Two recorders for now:** the Android phone's `RunService` has its own copy of the rules in core's `Recorder` and `Coach`. Change both together until the phone moves onto the core ones.
   - **No heart rate:** it needs health permissions and extra Google Play forms, so check the Play release first.
+  - **Apple Watch:** a RunPlan app of its own that works like the Galaxy Watch one, not Apple's Workout app (WorkoutKit): runs would then have to be read back from Health, and nobody here has an Apple Watch to check that on. `WatchPlan` goes over as the WatchConnectivity application context (only the newest counts) and `WatchRun` comes back as a file (`IosWatch.kt` in shared, `PhoneLink.kt` in applewatch); the same `saved` list lets the watch let go of a run. It runs as a workout session, which keeps it going with the wrist down and counts towards the Activity rings; it reads nothing from Health, and still records if Health is refused.
+  - **Both watches say the same:** the words and numbers on a run screen come from `WatchFace` in core. Only the drawing is each watch's own.
   - **Location:** the watch explains why it needs location before Android asks (a Google Play rule). Watch screens keep a black background, 48 dp buttons and text that fits at the larger font size.
 
 ## Conventions
