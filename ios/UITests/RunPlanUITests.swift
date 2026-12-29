@@ -52,7 +52,7 @@ final class RunPlanUITests: XCTestCase {
     func testFiles() {
         continueAfterFailure = true
         openRun()
-        tap("More options"); tap("Export"); sleep(5)
+        tap("More options"); tap("Export"); tap("Export all"); sleep(10)
         shot("export")
 
         openRun()
@@ -62,16 +62,23 @@ final class RunPlanUITests: XCTestCase {
         shot("strava-2")
 
         openSettings()
-        find("Back up my plan and runs").tap(); sleep(5)
+        find("Back up my plan and runs").tap()
+        let save = app.buttons["Save"]   // the Files page is slow to come the first time
+        XCTAssertTrue(save.waitForExistence(timeout: 40)); sleep(2)
         shot("backup-1")
-        for name in ["Save", "Move", "Copy", "Replace"] where app.buttons[name].exists { app.buttons[name].tap(); sleep(3) }
+        save.tap(); sleep(3)
         shot("backup-2")
 
         openSettings()
-        find("Restore a backup").tap(); sleep(5)
-        shot("restore-1")
+        find("Restore a backup").tap()
+        _ = app.buttons["Browse"].waitForExistence(timeout: 40)
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'runplan-backup'")).firstMatch
-        if file.waitForExistence(timeout: 5) { file.tap(); sleep(3) } else { print(app.debugDescription) }
+        for place in ["Browse", "Browse", "On My iPhone", "RunPlan"] where !file.exists {
+            let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", place, place + ",")).firstMatch
+            if e.waitForExistence(timeout: 4) { e.tap(); sleep(3) }
+        }
+        shot("restore-1")
+        if file.exists { file.tap(); sleep(3) } else { print(app.debugDescription) }
         shot("restore-2")
         tap("Restore"); sleep(4)
         shot("restore-3")

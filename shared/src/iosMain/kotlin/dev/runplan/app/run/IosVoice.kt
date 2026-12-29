@@ -57,13 +57,14 @@ internal class IosVoice : Voice {
         // a phone call or alarm takes the sound away: forget what was being said, and start afresh with the next cue
         NSNotificationCenter.defaultCenter.addObserverForName(AVAudioSessionInterruptionNotification, session, NSOperationQueue.mainQueue) { n ->
             val type = (n?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? NSNumber)?.unsignedLongValue
+            note("Interrupted, type $type")
             if (type == AVAudioSessionInterruptionTypeBegan) hush()
         }
     }
 
     private fun duck() {
         // asked every time: a phone call in between switches it off without telling
-        session.setActive(true, null)
+        if (!session.setActive(true, null)) note("Refused the sound")
         if (!silence.playing) silence.play()
         ducking = true
     }
@@ -89,6 +90,7 @@ internal class IosVoice : Voice {
         u.rate = AVSpeechUtteranceDefaultSpeechRate
         u.preUtteranceDelay = lead / 1000.0
         queue += u
+        note("Saying: $text")
         synth.speakUtterance(u)
     }
 
@@ -112,11 +114,13 @@ internal class IosVoice : Voice {
 
     private fun done(u: AVSpeechUtterance) {
         if (!queue.remove(u)) return
-        // for checking a build: what was said, and that the iPhone said it to the end
-        if (Platform.isDebugBinary) NSLog("Said: " + u.speechString.replace("%", "%%"))
+        note("Said: ${u.speechString}")
         lastDoneMs = steadyClockMs()
         unduckIfDone()
     }
+
+    /** For checking a build: what was asked for, and that the iPhone said it to the end. */
+    private fun note(what: String) { if (Platform.isDebugBinary) NSLog("Voice. " + what.replace("%", "%%")) }
 
     /** Told by the iPhone when each sentence ends. */
     private class Ended(val done: (AVSpeechUtterance) -> Unit) : NSObject(), AVSpeechSynthesizerDelegateProtocol {

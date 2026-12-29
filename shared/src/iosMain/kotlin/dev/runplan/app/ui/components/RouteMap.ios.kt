@@ -143,11 +143,11 @@ actual fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier,
         update = { m ->
             val bottom = covered.value.toDouble()
             val moved = m.layoutMargins.useContents { this.bottom } != bottom + 8
-            if (moved) m.layoutMargins = UIEdgeInsetsMake(8.0, 8.0, bottom + 8, 8.0)   // where Apple's name goes
+            if (moved) m.layoutMargins = UIEdgeInsetsMake(8.0, 8.0, bottom + 8, 8.0)   // Apple's name and the route keep inside these
             if (route == null || (!moved && m.overlays.firstOrNull() === route)) return@UIKitView
             m.removeOverlays(m.overlays)
             m.addOverlay(route, MKOverlayLevelAboveLabels)
-            m.setVisibleMapRect(route.around, UIEdgeInsetsMake(48.0, 48.0, bottom + 48, 48.0), animated = false)
+            m.setVisibleMapRect(route.around, UIEdgeInsetsMake(40.0, 40.0, 40.0, 40.0), animated = false)
         },
     )
 }
