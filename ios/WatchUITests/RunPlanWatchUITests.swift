@@ -63,6 +63,7 @@ final class RunPlanWatchUITests: XCTestCase {
         for i in 0..<12 {
             if app.staticTexts["Ready"].waitForExistence(timeout: 5) { shot("3-ready"); return }
             shot("3-asked-\(i)")
+            if app.staticTexts["Finding GPS"].exists { continue }
             if i < 3 { print("On screen, \(i):\n\(owners[1].debugDescription)") }
             if let b = owners.lazy.flatMap({ o in answers.lazy.map { o.buttons[$0].firstMatch } }).first(where: { $0.exists && $0.isHittable }) {
                 print("Answered with \(b.label)"); b.tap()
