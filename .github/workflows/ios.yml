@@ -68,7 +68,8 @@ jobs:
         run: |
           cd ios && xcodegen
           set -o pipefail
-          xcodebuild build-for-testing -project RunPlan.xcodeproj -scheme RunPlan -sdk iphonesimulator \
+          # no -sdk here: it would build the watch app inside for the iPhone too
+          xcodebuild build-for-testing -project RunPlan.xcodeproj -scheme RunPlan \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             | grep -vE '^\s+(cd|export|/Applications|builtin-)' | tail -400
 
