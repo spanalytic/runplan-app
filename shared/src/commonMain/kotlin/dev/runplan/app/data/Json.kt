@@ -41,7 +41,7 @@ class JSONObject private constructor(private val map: LinkedHashMap<String, Json
     internal fun toElement() = JsonObject(map)
     override fun toString() = toElement().toString()
 
-    companion object { val NULL: Any = JsonNull }
+    companion object { val Null: Any = JsonNull }
 }
 
 class JSONArray internal constructor(items: List<JsonElement>) {

@@ -485,7 +485,7 @@ class Store(private val files: Files) : SynchronizedObject() {
         private const val WATCH_RUNS_KEPT = 200
 
         /** JSON has no NaN, so non-finite numbers are stored as null. */
-        private fun num(d: Double): Any = if (d.isFinite()) d else JSONObject.NULL
+        private fun num(d: Double): Any = if (d.isFinite()) d else JSONObject.Null
         private fun JSONObject.dbl(k: String): Double = if (isNull(k)) Double.NaN else getDouble(k)
 
         fun toJson(s: AppState): JSONObject = JSONObject().apply {
@@ -498,7 +498,7 @@ class Store(private val files: Files) : SynchronizedObject() {
                     put("raceEpochDay", p.raceEpochDay)
                     put("days", JSONArray(p.days))
                     put("currentKm", p.currentKm)
-                    put("peakKm", p.peakKm ?: JSONObject.NULL)
+                    put("peakKm", p.peakKm ?: JSONObject.Null)
                     put("terrain", p.terrain.name)
                     put("hills", p.hills)
                     put("level", p.level.name)
@@ -528,7 +528,7 @@ class Store(private val files: Files) : SynchronizedObject() {
         fun runToJson(r: RunRecord): JSONObject = JSONObject().apply {
             put("id", r.id)
             put("epochDay", r.epochDay)
-            put("workoutId", r.workoutId ?: JSONObject.NULL)
+            put("workoutId", r.workoutId ?: JSONObject.Null)
             put("title", r.title)
             put("startMs", r.startMs)
             put("sec", r.sec)
@@ -610,9 +610,9 @@ class Store(private val files: Files) : SynchronizedObject() {
             put("note", w.note)
             fun step(s: Step) = JSONObject().apply {
                 put("kind", s.kind.name)
-                put("secs", s.secs ?: JSONObject.NULL)
-                put("metres", s.metres ?: JSONObject.NULL)
-                put("zone", s.zone?.name ?: JSONObject.NULL)
+                put("secs", s.secs ?: JSONObject.Null)
+                put("metres", s.metres ?: JSONObject.Null)
+                put("zone", s.zone?.name ?: JSONObject.Null)
                 put("hill", s.hill)
                 put("walk", s.walk)
             }
