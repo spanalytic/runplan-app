@@ -189,3 +189,13 @@ data class WatchRun(
         }.getOrNull()
     }
 }
+
+/** Names shared by the iPhone and Apple Watch apps for what they pass each other. */
+object AppleLink {
+    /** iPhone to watch: a [WatchPlan]. */
+    const val PLAN = "plan"
+    /** Watch to iPhone: a [WatchRun] file's id. */
+    const val ID = "id"
+    /** Watch to iPhone: just opened, so send the plan as it is now. */
+    const val HELLO = "hello"
+}

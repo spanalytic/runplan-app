@@ -25,21 +25,9 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Text
-import dev.runplan.core.Day
+import dev.runplan.core.WatchFace
 import dev.runplan.core.WatchPlan
 import dev.runplan.core.WatchSession
-
-/** The session's hardest zone, as its colour. */
-private fun edge(s: WatchSession): Color {
-    val hard = s.steps.firstOrNull { it.zoneCode.isNotEmpty() && it.zoneCode != "E" && it.zoneCode != "W" } ?: s.steps.firstOrNull { it.zoneCode == "E" }
-    return zoneColor(hard?.zoneCode ?: if (s.steps.any { it.runWalk }) "E" else "")
-}
-
-private fun dayWord(day: Long, today: Long) = when (day) {
-    today -> "Today"
-    today + 1 -> "Tomorrow"
-    else -> Day(day).format("EEEE")
-}
 
 /** Today's session with one button to start it; a free run and the sessions still to come are a scroll away. */
 @Composable
@@ -68,7 +56,7 @@ fun HomePage(plan: WatchPlan?, waiting: Int, today: Long, open: (String) -> Unit
                             }
                             plan.nextAfter(today)?.let {
                                 Text("Next: ${it.title}", style = style(17), color = Color.White, modifier = Modifier.padding(horizontal = 16.dp))
-                                Text(dayWord(it.epochDay, today), style = style(15), color = Soft)
+                                Text(WatchFace.day(it.epochDay, today), style = style(15), color = Soft)
                             }
                             Spacer(Modifier.height(10.dp))
                             Pill("Free run", { prepare(null) }, Modifier.fillMaxWidth(0.72f), color = Panel)
@@ -93,7 +81,7 @@ fun HomePage(plan: WatchPlan?, waiting: Int, today: Long, open: (String) -> Unit
             val rest = plan?.others(today).orEmpty()
             if (rest.isNotEmpty()) item { Text("Other sessions", style = style(15), color = Soft, modifier = Modifier.padding(top = 4.dp)) }
             rest.forEach { o ->
-                item { ListButton(o.title, dayWord(o.epochDay, today) + if (o.epochDay < today) ", not done" else "", edge(o)) { open(o.id!!) } }
+                item { ListButton(o.title, WatchFace.listed(o, today), zoneColor(WatchFace.zone(o))) { open(o.id!!) } }
             }
         }
         PositionIndicator(list)
@@ -104,7 +92,7 @@ fun HomePage(plan: WatchPlan?, waiting: Int, today: Long, open: (String) -> Unit
 @Composable
 fun SessionPage(s: WatchSession, today: Long, start: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(dayWord(s.epochDay, today), style = style(15), color = Soft)
+        Text(WatchFace.day(s.epochDay, today), style = style(15), color = Soft)
         Text(s.title, style = style(26, FontWeight.Bold), color = Color.White, maxLines = 2)
         Text(s.about, style = style(15), color = Soft)
         Spacer(Modifier.height(10.dp))

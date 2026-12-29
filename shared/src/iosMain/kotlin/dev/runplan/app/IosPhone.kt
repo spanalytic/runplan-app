@@ -8,9 +8,12 @@ import androidx.compose.runtime.Composable
 import dev.runplan.app.data.ExportFile
 import dev.runplan.app.data.FolderFiles
 import dev.runplan.app.data.Strava
+import dev.runplan.app.run.AppleWatch
 import dev.runplan.app.run.IosRun
+import dev.runplan.app.run.WatchStatus
 import dev.runplan.app.ui.Alerts
 import dev.runplan.app.ui.home.Action
+import dev.runplan.app.ui.home.Section
 import dev.runplan.app.ui.theme.Palette
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSBundle
@@ -54,6 +57,21 @@ internal class IosPhone : Phone {
         "and opens Strava's uploader: choose the file there. No Strava subscription needed."
 
     override val hasWatch = false
+
+    /** Only for people with an Apple Watch. */
+    @Composable override fun WatchSettings() {
+        val status = AppleWatch.status
+        if (status == WatchStatus.NO_WATCH) return
+        Section("Watch")
+        if (status == WatchStatus.READY) Text("Your watch has RunPlan and your plan.", style = MaterialTheme.typography.titleMedium, color = Palette.GoodText)
+        else Text("RunPlan isn't on your watch yet.", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (status == WatchStatus.READY) "Press Start wherever you like. Start on your Apple Watch and you can leave your iPhone at home: the run comes over when " +
+                "they're next together."
+            else "To add it, open the Watch app on your iPhone, scroll down to RunPlan and tap Install. Then you can run without your iPhone.",
+            style = MaterialTheme.typography.bodyMedium, color = Palette.Slate,
+        )
+    }
 
     @Composable override fun AppSettings() {
         Text("Version $version", style = MaterialTheme.typography.bodyMedium, color = Palette.Slate)

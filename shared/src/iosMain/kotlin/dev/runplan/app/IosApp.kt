@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.window.ComposeUIViewController
 import dev.runplan.app.data.FolderFiles
 import dev.runplan.app.data.Store
+import dev.runplan.app.run.AppleWatch
 import dev.runplan.app.run.IosRun
 import dev.runplan.app.run.LockScreen
 import dev.runplan.app.ui.Alerts
@@ -35,6 +36,7 @@ object IosApp {
         IosRun.lockScreen = lockScreen
         // left over if the app was closed in the middle of a run
         lockScreen.end()
+        AppleWatch.start(store)
         RunPlan.scope.launch(Dispatchers.IO) { runCatching { store.backfillAnalytics() } }
     }
 

@@ -225,4 +225,57 @@ class WatchTest {
         Coach({ CoachSettings(voice = false) }, { quiet }, {}).handle(sim.events)
         assertTrue(quiet.said.isEmpty())
     }
+
+    // ---- what the screen says ----
+
+    private val running = RunState(
+        "Intervals", "Rep 2 of 4", 3, 9, "I", 314.0, 324.0, 319.0, 391.0, PaceStatus.IN_BAND, 85.0, false, 0.66, 1235.0, 3160.0,
+        paused = false, finished = false, nextLabel = "Recovery 2 of 4, 1 min jog", gpsOk = true,
+    )
+
+    @Test fun faceShowsTheStepItsTargetAndWhatIsLeft() {
+        val f = WatchFace.of(running)
+        assertEquals(listOf("Interval 2 of 4", "5:19", "1:25 left", "Next"), listOf(f.words, f.pace, f.left, f.next))
+        assertEquals("Target ${Fmt.band(314.0, 324.0)}", f.aim)
+        assertEquals(listOf("3.16 km", "20:35", "Average 6:31", "Next: Recovery 2 of 4, 1 min jog", "20 min"), listOf(f.distance, f.time, f.average, f.after, f.minutes))
+        assertTrue(!f.waits && !f.offPace && f.tone == WatchFace.Tone.PLAIN)
+        assertEquals("350 m left", WatchFace.of(running.copy(remainingIsDistance = true, stepRemaining = 350.9)).left)
+        assertEquals("2.38 km left", WatchFace.of(running.copy(remainingIsDistance = true, stepRemaining = 2380.0)).left)
+    }
+
+    @Test fun faceTurnsAmberOrBlueOffPaceButNotWhilePaused() {
+        val slow = WatchFace.of(running.copy(status = PaceStatus.SLOW))
+        assertEquals("Speed up" to WatchFace.Tone.SPEED_UP, slow.words to slow.tone)
+        assertTrue(slow.offPace)
+        assertEquals("Interval 2 of 4", slow.step)
+        val fast = WatchFace.of(running.copy(status = PaceStatus.FAST))
+        assertEquals("Ease off" to WatchFace.Tone.EASE_OFF, fast.words to fast.tone)
+        val paused = WatchFace.of(running.copy(status = PaceStatus.SLOW, paused = true))
+        assertEquals("Paused" to WatchFace.Tone.PLAIN, paused.words to paused.tone)
+        assertTrue(!paused.offPace)
+    }
+
+    @Test fun faceForARaceAnOpenStepAndAFreeRun() {
+        val race = WatchFace.of(running.copy(raceFinishSec = 1618.0, raceAheadSec = -9.0))
+        assertEquals(listOf("9 s behind", "On for 26:58"), listOf(race.words, race.aim))
+        // behind the race plan is amber, but the pace itself is only coloured when it is off target
+        assertTrue(race.racing && race.tone == WatchFace.Tone.SPEED_UP && !race.offPace)
+        val open = WatchFace.of(running.copy(stepLabel = RunStep.READY_TO_RACE, stepRemaining = Double.NaN, stepProgress = Double.NaN, fast = Double.NaN, slow = Double.NaN))
+        assertTrue(open.waits)
+        assertEquals(listOf("Go", "3.16 km", null), listOf(open.next, open.aim, open.left))
+        assertTrue(open.progress < 0)
+        val free = WatchFace.of(running.copy(stepLabel = "Free run", stepRemaining = Double.NaN, stepProgress = Double.NaN, nextLabel = "", fast = Double.NaN))
+        assertEquals(listOf("20:35", null, null), listOf(free.left, free.next, free.after))
+        assertTrue(!free.waits)
+    }
+
+    @Test fun sessionsAreNamedByDayAndColouredByTheirHardestPart() {
+        val w = plan.workouts.first { it.type == SessionType.INTERVALS }
+        val s = send(plan, w.epochDay).on(w.epochDay)!!
+        assertEquals("Today", WatchFace.listed(s, w.epochDay))
+        assertEquals("Tomorrow", WatchFace.listed(s, w.epochDay - 1))
+        assertEquals("${Day(w.epochDay).format("EEEE")}, not done", WatchFace.listed(s, w.epochDay + 1))
+        assertEquals("I", WatchFace.zone(s))
+        assertEquals("", WatchFace.zone(WatchSession.free(w.epochDay)))
+    }
 }
