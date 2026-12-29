@@ -55,19 +55,19 @@ final class RunPlanWatchUITests: XCTestCase {
     // MARK: - Helpers
 
     /// Past the question about Health that the first run brings up, to a GPS fix. The question belongs to the
-    /// watch itself (Carousel), not to the app. If it can't be answered it is closed: a run is recorded without it too.
+    /// watch itself (Carousel), not to the app. On the large watch it is turned down: a run is recorded without it too.
     private func ready() {
         let watch = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
         let all = watch.cells["UIA.Health.WatchAuthSheet.SwitchCellALL_REQUESTED_DATA"].firstMatch
+        let refuse = ProcessInfo.processInfo.environment["SIZE"] == "large-"
         for i in 0..<16 {
             if app.staticTexts["Ready"].waitForExistence(timeout: 5) { shot("3-ready"); return }
             if app.staticTexts["Finding GPS"].exists { shot("3-finding"); continue }
             shot("3-asked-\(i)")
-            let button = ["Review", "Next", "Allow", "Done"].map { watch.buttons[$0].firstMatch }.first { $0.exists && $0.isHittable }
-            print("Question \(i): switch \(all.exists ? "\(all.value ?? "")" : "none"), buttons \(watch.buttons.allElementsBoundByIndex.map { $0.label })")
-            if i > 11 { watch.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.12)).tap() }
+            let answer = ["Review", "Done"].map { watch.descendants(matching: .any).matching(NSPredicate(format: "label == %@", $0)).firstMatch }.first { $0.exists && $0.isHittable }
+            if refuse || i > 11 { watch.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.12)).tap() }
             else if all.exists && all.isHittable && "\(all.value ?? "")" == "0" { all.tap() }
-            else if let button { button.tap() }
+            else if let answer { answer.tap() }
             else { watch.swipeUp(velocity: .slow) }
         }
         XCTFail("Never got a GPS fix:\n\(watch.debugDescription)\n\(app.debugDescription)")

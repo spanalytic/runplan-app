@@ -5,6 +5,7 @@ package dev.runplan.applewatch
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDate
 import platform.Foundation.NSError
+import platform.Foundation.NSLog
 import platform.HealthKit.HKHealthStore
 import platform.HealthKit.HKLiveWorkoutBuilder
 import platform.HealthKit.HKLiveWorkoutDataSource
@@ -67,7 +68,7 @@ internal class WatchWorkout {
         val b = builder ?: return
         builder = null
         b.endCollectionWithEndDate(now) { _: Boolean, _: NSError? ->
-            if (save) b.finishWorkoutWithCompletion { _, _ -> } else b.discardWorkout()
+            if (save) b.finishWorkoutWithCompletion { workout, error -> NSLog("RunPlan workout: saved ${workout != null}, error ${error?.code}") } else b.discardWorkout()
         }
     }
 

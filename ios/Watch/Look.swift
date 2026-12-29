@@ -1,5 +1,6 @@
 import SwiftUI
 import Watch
+import WatchKit
 
 /// The same colours and type as the Galaxy Watch app (wear/, Look.kt), on Apple's black.
 enum Look {
@@ -49,6 +50,24 @@ extension View {
             .foregroundStyle(color)
     }
 }
+
+extension View {
+    /// A few words in the corner beside the clock, on the clock's own line, so they take no room from the page.
+    func corner(_ text: String, bold: Bool = false, _ color: Color = Look.soft) -> some View {
+        overlay {
+            GeometryReader { g in
+                let edge = g.size.width * 0.075
+                Text(text).type(18, bold: bold, color).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(width: g.size.width - 2 * edge - 60, height: 22, alignment: .leading)
+                    .position(x: (g.size.width - 60) / 2, y: -13)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Watches up to 44 mm have less room for the numbers.
+let smallWatch = WKInterfaceDevice.current().screenBounds.height < 230
 
 /// The main thing to press on a screen.
 struct Pill: View {

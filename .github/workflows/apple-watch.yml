@@ -71,6 +71,7 @@ jobs:
             xcrun simctl location "$WATCH" start --speed=3.1 --interval=1 $ROUTE
             TEST_RUNNER_SIZE="$([ "$T" = "$SMALL" ] && echo small || echo large)-" ios/WatchUITests/test.sh testSession || ok=1
             D="$(xcrun simctl get_app_container "$WATCH" "$WATCH_APP" data)/Library/Application Support"
+            xcrun simctl spawn "$WATCH" log show --last 10m --style compact --predicate 'process == "RunPlanWatch" AND eventMessage BEGINSWITH "RunPlan "' | cut -c1-250
             ls -lR "$D"; cp "$D"/runs/*.run "$SHOTS/" || true
             xcrun simctl shutdown "$WATCH"
           done
@@ -130,7 +131,7 @@ jobs:
           xcrun simctl location "$WATCH" start --speed=3.1 --interval=1 $ROUTE
           OK=0; ios/WatchUITests/test.sh testWithPhone || OK=$?
           xcrun simctl list pairs | grep -A2 "$PAIR"
-          for D1 in "$PHONE" "$WATCH"; do xcrun simctl spawn "$D1" log show --last 10m --style compact --predicate 'eventMessage CONTAINS "RunPlan link"' | cut -c1-250; done
+          for D1 in "$PHONE" "$WATCH"; do xcrun simctl spawn "$D1" log show --last 10m --style compact --predicate 'eventMessage BEGINSWITH "RunPlan "' | cut -c1-250; done
           xcrun simctl io "$PHONE" screenshot "$SHOTS/iphone.png"
           python3 -c "
           import json, sys

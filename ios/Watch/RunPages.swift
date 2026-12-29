@@ -50,16 +50,12 @@ private struct Running: View {
     let face: WatchFace
 
     var body: some View {
-        NavigationStack {
-            TabView {
-                StepNumbers(face: face)
-                RunNumbers(face: face)
-            }
-            .tabViewStyle(.page)
-            // beside the clock
-            .navigationTitle { Text(face.words).type(18, bold: face.tone != .plain, Look.tone(face.tone) ?? Look.soft) }
-            .navigationBarTitleDisplayMode(.inline)
+        TabView {
+            StepNumbers(face: face)
+            RunNumbers(face: face)
         }
+        .tabViewStyle(.page)
+        .corner(face.words, bold: face.tone != .plain, Look.tone(face.tone) ?? Look.soft)
     }
 }
 
@@ -69,13 +65,13 @@ private struct StepNumbers: View {
     var body: some View {
         VStack(spacing: 0) {
             // off pace, the pace itself turns amber (speed up) or blue (ease off) with the words
-            Text(face.pace).type(56, bold: true, face.offPace ? Look.tone(face.tone) ?? .white : .white)
-                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(face.pace).type(smallWatch ? 48 : 60, bold: true, face.offPace ? Look.tone(face.tone) ?? .white : .white)
+                .fixedSize().padding(.vertical, -6)
             Text(face.aim).type(16, face.racing ? .white : Look.soft).lineLimit(1).minimumScaleFactor(0.8)
             if face.progress >= 0 {
                 StepBar(progress: face.progress, color: Look.zone(face.zoneCode)).padding(.vertical, 5)
             }
-            if let left = face.left { Text(left).type(26, bold: true).lineLimit(1).minimumScaleFactor(0.7) }
+            if let left = face.left { Text(left).type(smallWatch ? 26 : 30, bold: true).fixedSize() }
             HStack(spacing: 10) {
                 RoundIcon(icon: "pause.fill", label: "Pause") { WatchApp.shared.pause() }
                 if let next = face.next {
@@ -86,6 +82,8 @@ private struct StepNumbers: View {
             .padding(.top, face.waits ? 8 : 3)
         }
         .padding(.horizontal, 10)
+        // clear of the dots at the bottom
+        .frame(maxHeight: .infinity, alignment: smallWatch ? .top : .center)
     }
 }
 
@@ -112,10 +110,12 @@ private struct RunNumbers: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(face.distance).type(42, bold: true).lineLimit(1).minimumScaleFactor(0.7)
-            Text(face.time).type(30, bold: true)
-            Text(face.average).type(17, Look.soft)
-            if let after = face.after { Text(after).type(16).multilineTextAlignment(.center).lineLimit(2).padding(.top, 6) }
+            Text(face.distance).type(smallWatch ? 40 : 48, bold: true).fixedSize()
+            Text(face.time).type(30, bold: true).fixedSize()
+            Text(face.average).type(17, Look.soft).fixedSize()
+            if let after = face.after {
+                Text(after).type(16).multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            }
         }
         .padding(.horizontal, 10)
     }
@@ -153,8 +153,7 @@ private struct Done: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Text("Done").type(17, Look.soft)
-                Text(run.face.distance).type(40, bold: true).lineLimit(1).minimumScaleFactor(0.7)
+                Text(run.face.distance).type(smallWatch ? 38 : 46, bold: true).fixedSize()
                 Text(run.face.time).type(25, bold: true)
                 if let verdict = run.verdict { Text(verdict).type(17, run.good ? Look.good : Look.amber) }
                 HStack(spacing: 4) {
@@ -165,6 +164,7 @@ private struct Done: View {
             }
             .padding(.horizontal, 8)
         }
+        .corner("Done")
     }
 }
 
@@ -175,7 +175,7 @@ private struct Dimmed: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(face.step).type(18, .gray).lineLimit(1)
-            Text(face.distance).type(44, Look.soft)
+            Text(face.distance).type(smallWatch ? 44 : 54, Look.soft)
             Text(face.minutes).type(27, Look.soft)
         }
     }
