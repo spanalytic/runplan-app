@@ -124,7 +124,7 @@ private class RouteDrawer : NSObject(), MKMapViewDelegateProtocol {
 
 /** Interactive map of a run on Apple Maps. */
 @Composable
-actual fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier, height: Dp) {
+actual fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier, height: Dp, covered: Dp) {
     // kept here: the map itself only holds it weakly
     val drawer = remember { RouteDrawer() }
     val route = remember(points, paces) { downsample(points, 1500).takeIf { it.size >= 2 }?.let { RouteOverlay(it, paceColours(it, paces)) } }
@@ -136,14 +136,18 @@ actual fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier,
                 delegate = drawer
                 pitchEnabled = false
                 rotateEnabled = false
+                insetsLayoutMarginsFromSafeArea = false
             }
         },
         modifier = modifier.fillMaxWidth().height(height),
         update = { m ->
-            if (route == null || m.overlays.firstOrNull() === route) return@UIKitView
+            val bottom = covered.value.toDouble()
+            val moved = m.layoutMargins.useContents { this.bottom } != bottom + 8
+            if (moved) m.layoutMargins = UIEdgeInsetsMake(8.0, 8.0, bottom + 8, 8.0)   // where Apple's name goes
+            if (route == null || (!moved && m.overlays.firstOrNull() === route)) return@UIKitView
             m.removeOverlays(m.overlays)
             m.addOverlay(route, MKOverlayLevelAboveLabels)
-            m.setVisibleMapRect(route.around, UIEdgeInsetsMake(48.0, 48.0, 48.0, 48.0), animated = false)
+            m.setVisibleMapRect(route.around, UIEdgeInsetsMake(48.0, 48.0, bottom + 48, 48.0), animated = false)
         },
     )
 }

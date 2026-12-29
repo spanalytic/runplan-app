@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlan
@@ -126,7 +128,7 @@ fun SummaryScreen(id: String, onBack: () -> Unit, openMap: (String) -> Unit) {
             if (mapped) {
                 Box(Modifier.fillMaxWidth().height(MapHeight)) {
                     MapPicture(r, Modifier.fillMaxSize(), line = 5.dp, insetTop = statusBar + 12.dp, insetBottom = Overlap, credit = true)
-                    Box(Modifier.matchParentSize().clickable(onClickLabel = "Open the map") { openMap(r.id) })
+                    Box(Modifier.matchParentSize().clickable(onClickLabel = "Open the map") { openMap(r.id) }.semantics { contentDescription = "Map of your run" })
                 }
             } else {
                 Spacer(Modifier.height(statusBar + 56.dp))

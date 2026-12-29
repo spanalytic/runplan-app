@@ -92,6 +92,10 @@ jobs:
           python3 ios/UITests/make_save.py "$DATA/Library/Application Support"
           ios/UITests/test.sh testPages
 
+      - name: Sharing, Strava and backups
+        if: always()
+        run: ios/UITests/test.sh testFiles
+
       - name: A run, with a moving location
         if: always()
         run: |
