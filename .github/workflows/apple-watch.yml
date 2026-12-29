@@ -1,0 +1,143 @@
+name: Apple Watch app
+
+# Builds the watch app on a Mac and tries it on simulated watches: a session with a moving location,
+# then a run on a watch paired with an iPhone. The pictures it takes are kept with the run.
+on:
+  push:
+    paths: ["core/**", "applewatch/**", "ios/Watch/**", "ios/WatchUITests/**", "ios/project.yml", "shared/src/iosMain/**/IosWatch.kt", ".github/workflows/apple-watch.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WATCH_APP: io.github.spanalytic.runplan.watchkitapp
+  PHONE_APP: io.github.spanalytic.runplan
+  SHOTS: ${{ github.workspace }}/shots
+  TEST_RUNNER_SHOTS: ${{ github.workspace }}/shots
+  ROUTE: 51.5036,-0.1528 51.5085,-0.1560 51.5127,-0.1592 51.5118,-0.1690 51.5112,-0.1760 51.5096,-0.1868
+
+jobs:
+  watch:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - uses: actions/cache/restore@v4
+        id: konan
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          which xcodegen || brew install xcodegen
+          mkdir -p "$SHOTS"
+          xcrun simctl list runtimes; xcrun simctl list devices available | grep -A20 watchOS
+
+      - name: Build the watch app
+        run: |
+          cd ios && xcodegen
+          set -o pipefail
+          xcodebuild build-for-testing -project RunPlan.xcodeproj -scheme RunPlanWatch -sdk watchsimulator \
+            -destination 'generic/platform=watchOS Simulator' -derivedDataPath build-watch ARCHS=arm64 CODE_SIGN_IDENTITY=- \
+            | grep -vE '^\s+(cd|export|/Applications|builtin-)' | tail -300
+
+      # now, so that a failed test doesn't cost the next run the download
+      - uses: actions/cache/save@v4
+        if: steps.konan.outputs.cache-hit != 'true'
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: A session on the smallest and the largest watch
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "watchOS")] | last | .identifier')
+          TYPES=$(xcrun simctl list runtimes -j | jq -r --arg r "$RUNTIME" '.runtimes[] | select(.identifier == $r) | .supportedDeviceTypes[].identifier')
+          SMALL=$(echo "$TYPES" | grep -E 'SE.*40mm' | tail -1); LARGE=$(echo "$TYPES" | grep -E 'Ultra' | tail -1)
+          echo "$RUNTIME: $SMALL and $LARGE"
+          ok=0
+          for T in "$SMALL" "$LARGE"; do
+            export WATCH=$(xcrun simctl create "Test ${T##*.}" "$T" "$RUNTIME")
+            xcrun simctl bootstatus "$WATCH" -b
+            xcrun simctl install "$WATCH" ios/build-watch/Build/Products/Debug-watchsimulator/RunPlanWatch.app
+            xcrun simctl privacy "$WATCH" grant location "$WATCH_APP" || true
+            python3 ios/WatchUITests/make_plan.py "$(xcrun simctl get_app_container "$WATCH" "$WATCH_APP" data)/Library/Application Support"
+            xcrun simctl location "$WATCH" start --speed=3.1 --interval=1 $ROUTE
+            TEST_RUNNER_SIZE="$([ "$T" = "$SMALL" ] && echo small || echo large)-" ios/WatchUITests/test.sh testSession || ok=1
+            D="$(xcrun simctl get_app_container "$WATCH" "$WATCH_APP" data)/Library/Application Support"
+            xcrun simctl spawn "$WATCH" log show --last 10m --style compact --predicate 'process == "RunPlanWatch" AND eventMessage BEGINSWITH "RunPlan "' | cut -c1-250
+            ls -lR "$D"; cp "$D"/runs/*.run "$SHOTS/" || true
+            xcrun simctl shutdown "$WATCH"
+          done
+          exit $ok
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: watch-pictures, path: shots/ }
+
+  with-iphone:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - uses: actions/cache/restore@v4
+        id: konan
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Build the iPhone app with the watch app inside, and the watch's test
+        run: |
+          which xcodegen || brew install xcodegen
+          mkdir -p "$SHOTS"
+          cd ios && xcodegen
+          set -o pipefail
+          xcodebuild build -project RunPlan.xcodeproj -scheme RunPlan -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGN_IDENTITY=- | grep -vE '^\s+(cd|export|/Applications|builtin-)' | tail -300
+          ls build/Build/Products/Debug-iphonesimulator/RunPlan.app/Watch
+          xcodebuild build-for-testing -project RunPlan.xcodeproj -scheme RunPlanWatch -sdk watchsimulator \
+            -destination 'generic/platform=watchOS Simulator' -derivedDataPath build-watch ARCHS=arm64 CODE_SIGN_IDENTITY=- | tail -5
+
+      # now, so that a failed test doesn't cost the next run the download
+      - uses: actions/cache/save@v4
+        if: steps.konan.outputs.cache-hit != 'true'
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: A run on a watch paired with an iPhone
+        run: |
+          # a pair the Mac already has
+          xcrun simctl list pairs
+          read -r PAIR WATCH PHONE < <(xcrun simctl list pairs -j | jq -r '.pairs | to_entries | map(select(.value.state | test("unavailable") | not)) | last | "\(.key) \(.value.watch.udid) \(.value.phone.udid)"')
+          export WATCH
+          xcrun simctl bootstatus "$PHONE" -b; xcrun simctl bootstatus "$WATCH" -b
+          xcrun simctl install "$PHONE" ios/build/Build/Products/Debug-iphonesimulator/RunPlan.app
+          xcrun simctl install "$WATCH" ios/build-watch/Build/Products/Debug-watchsimulator/RunPlanWatch.app
+          xcrun simctl privacy "$WATCH" grant location "$WATCH_APP" || true
+          D="$(xcrun simctl get_app_container "$PHONE" "$PHONE_APP" data)/Library/Application Support"
+          python3 ios/UITests/make_save.py "$D"
+          xcrun simctl launch "$PHONE" "$PHONE_APP"; sleep 15
+          xcrun simctl location "$WATCH" start --speed=3.1 --interval=1 $ROUTE
+          OK=0; ios/WatchUITests/test.sh testWithPhone || OK=$?
+          xcrun simctl list pairs | grep -A2 "$PAIR"
+          for D1 in "$PHONE" "$WATCH"; do xcrun simctl spawn "$D1" log show --last 10m --style compact --predicate 'eventMessage BEGINSWITH "RunPlan "' | cut -c1-250; done
+          xcrun simctl io "$PHONE" screenshot "$SHOTS/iphone.png"
+          python3 -c "
+          import json, sys
+          s = json.load(open(sys.argv[1])); print('from the watch:', s.get('watchRuns')); print(json.dumps(s['runs'][0])[:900])" "$D/state.json" || OK=1
+          exit $OK
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pair-pictures, path: shots/ }

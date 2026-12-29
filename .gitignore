@@ -6,3 +6,11 @@ local.properties
 .DS_Store
 captures/
 .kotlin/
+
+# made by xcodegen
+ios/*.xcodeproj/
+ios/RunPlan/Info.plist
+ios/Live/Info.plist
+ios/Watch/Info.plist
+ios/Watch/RunPlanWatch.entitlements
+ios/build/
