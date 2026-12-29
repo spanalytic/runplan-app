@@ -67,7 +67,7 @@ private struct StepNumbers: View {
             // off pace, the pace itself turns amber (speed up) or blue (ease off) with the words
             Text(face.pace).type(smallWatch ? 48 : 60, bold: true, face.offPace ? Look.tone(face.tone) ?? .white : .white)
                 .fixedSize().padding(.vertical, -6)
-            Text(face.aim).type(16, face.racing ? .white : Look.soft).lineLimit(1).minimumScaleFactor(0.8)
+            Text(face.aim).type(17, face.racing ? .white : Look.soft).fixedSize()
             if face.progress >= 0 {
                 StepBar(progress: face.progress, color: Look.zone(face.zoneCode)).padding(.vertical, 5)
             }
@@ -160,9 +160,10 @@ private struct Done: View {
                     if run.onPhone { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Look.good) }
                     Text(run.onPhone ? "On your iPhone" : "Waiting for your iPhone").type(16, run.onPhone ? Look.soft : Look.amber)
                 }
-                Pill(text: "OK", color: Look.panel) { WatchApp.shared.close() }.padding(.top, 8)
+                Pill(text: "OK", color: Look.panel) { WatchApp.shared.close() }.padding(.top, smallWatch ? 4 : 8)
             }
             .padding(.horizontal, 8)
+            .padding(.top, smallWatch ? -8 : 0)
         }
         .corner("Done")
     }

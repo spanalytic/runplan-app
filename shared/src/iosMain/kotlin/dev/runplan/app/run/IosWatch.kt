@@ -92,8 +92,13 @@ internal class IosWatch(private val store: Store) : NSObject(), WCSessionDelegat
     }
 
     /** A finished run. Not on the main thread, and the file goes as soon as this returns. */
-    override fun session(session: WCSession, didReceiveFile: WCSessionFile) {
-        val run = NSData.dataWithContentsOfURL(didReceiveFile.fileURL)?.let { WatchRun.decode(it.toByteArray()) } ?: return
+    override fun session(session: WCSession, didReceiveFile: WCSessionFile) = save(NSData.dataWithContentsOfURL(didReceiveFile.fileURL))
+
+    /** A finished run from a simulated watch, which can't send files. */
+    override fun session(session: WCSession, didReceiveMessageData: NSData) = save(didReceiveMessageData)
+
+    private fun save(data: NSData?) {
+        val run = data?.let { WatchRun.decode(it.toByteArray()) } ?: return
         NSLog("RunPlan link: run ${run.id} arrived")
         store.addWatchRun(run)
         // the plan that goes back lists the runs saved, so the watch can let them go

@@ -59,7 +59,7 @@ extension View {
                 let edge = g.size.width * 0.075
                 Text(text).type(18, bold: bold, color).lineLimit(1).minimumScaleFactor(0.7)
                     .frame(width: g.size.width - 2 * edge - 60, height: 22, alignment: .leading)
-                    .position(x: (g.size.width - 60) / 2, y: -13)
+                    .position(x: (g.size.width - 60) / 2, y: -14.5 - g.safeAreaInsets.top / 4)   // the clock's line, on every size
             }
             .allowsHitTesting(false)
         }

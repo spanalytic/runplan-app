@@ -8,7 +8,9 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSLog
+import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSURL
+import platform.Foundation.dataWithContentsOfFile
 import platform.WatchConnectivity.WCSession
 import platform.WatchConnectivity.WCSessionActivationState
 import platform.WatchConnectivity.WCSessionActivationStateActivated
@@ -25,6 +27,7 @@ import platform.darwin.dispatch_get_main_queue
  */
 internal class PhoneLink(private val store: WatchStore, private val changed: () -> Unit) : NSObject(), WCSessionDelegateProtocol {
     private val session = WCSession.defaultSession
+    private val simulated = "SIMULATOR_UDID" in NSProcessInfo.processInfo.environment
 
     fun start() {
         session.delegate = this
@@ -36,6 +39,10 @@ internal class PhoneLink(private val store: WatchStore, private val changed: () 
         if (session.activationState != WCSessionActivationStateActivated) return session.activateSession()
         val going = session.outstandingFileTransfers.mapNotNull { (it as? WCSessionFileTransfer)?.file?.metadata?.get(AppleLink.ID) as? String }.toSet()
         for (id in store.waiting - going) session.transferFile(NSURL.fileURLWithPath(store.runFile(id)), mapOf(AppleLink.ID to id))
+        // a simulator doesn't pass files on, so there a run goes as a message, which only has room for a short one
+        if (simulated && session.reachable) for (id in store.waiting) {
+            NSData.dataWithContentsOfFile(store.runFile(id))?.let { session.sendMessageData(it, replyHandler = null, errorHandler = null) }
+        }
         if (session.reachable) session.sendMessage(mapOf(AppleLink.HELLO to true), replyHandler = null, errorHandler = null)
     }
 
