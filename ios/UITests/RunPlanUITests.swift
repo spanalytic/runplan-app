@@ -2,7 +2,7 @@ import XCTest
 
 /// Drives the app as a person would, saving a picture of each page into $SHOTS. Run by
 /// .github/workflows/ios.yml, in this order: testSetup on a fresh install, testPages with a made-up
-/// save (make_save.py), then testRun while the simulator is given a moving location.
+/// save (make_save.py), then testRecording while the simulator is given a moving location.
 final class RunPlanUITests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -50,7 +50,7 @@ final class RunPlanUITests: XCTestCase {
     }
 
     /// A built workout, with its warm-up skipped: two hard runs with the phone locked part of the time.
-    func testRun() {
+    func testRecording() {
         app.launch()
         see("Settings")
         if any("Build a workout", wait: 3).exists { tap("Build a workout") } else {
