@@ -3,10 +3,10 @@ package dev.runplan.app.ui.home
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Tune
+import dev.runplan.app.ui.icons.CalendarMonth
+import dev.runplan.app.ui.icons.History
+import dev.runplan.app.ui.icons.Insights
+import dev.runplan.app.ui.icons.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
