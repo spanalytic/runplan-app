@@ -11,6 +11,29 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Unit tests on the simulator (plan, run engine, recorder, saved data)
+        run: gradle :core:iosSimulatorArm64Test :shared:iosSimulatorArm64Test --stacktrace
+
   simulator:
     runs-on: macos-26
     timeout-minutes: 60
@@ -40,9 +63,6 @@ jobs:
           xcodebuild -version
           which xcodegen || brew install xcodegen
           mkdir -p "$SHOTS"
-
-      - name: Unit tests on the simulator (plan, run engine, recorder, saved data)
-        run: gradle :core:iosSimulatorArm64Test :shared:iosSimulatorArm64Test --stacktrace
 
       - name: Build the app
         run: |
