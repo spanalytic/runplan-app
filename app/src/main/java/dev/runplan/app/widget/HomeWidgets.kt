@@ -13,7 +13,7 @@ import android.view.View
 import android.widget.RemoteViews
 import dev.runplan.app.MainActivity
 import dev.runplan.app.R
-import dev.runplan.app.RunPlanApp
+import dev.runplan.app.RunPlan
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -58,7 +58,7 @@ object HomeWidgets {
 
     fun draw(ctx: Context, manager: AppWidgetManager, kind: WidgetKind, ids: IntArray) {
         val art = WidgetArt(ctx)
-        val store = RunPlanApp.store
+        val store = RunPlan.store
         val today = LocalDate.now().toEpochDay()
         ids.forEach { id ->
             val o = manager.getAppWidgetOptions(id)
