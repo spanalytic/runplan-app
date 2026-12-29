@@ -31,10 +31,16 @@ final class RunPlanWatchUITests: XCTestCase {
 
     /// The plan comes from the iPhone, and the run goes back to it.
     func testWithPhone() {
-        app.launch()
-        shot("phone-1-opened")
         let free = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Free run'")).firstMatch
-        XCTAssertTrue(app.staticTexts["Other sessions"].waitForExistence(timeout: 60), "No plan from the iPhone:\n\(app.debugDescription)")
+        // An app put on the watch by a Mac, not by its iPhone, can be opened before the watch has linked the two:
+        // it then hears nothing until it is opened again.
+        for attempt in 1...6 {
+            app.launch()
+            if app.staticTexts["Other sessions"].waitForExistence(timeout: 25) { break }
+            shot("phone-1-no-plan-\(attempt)")
+            app.terminate()
+        }
+        XCTAssertTrue(app.staticTexts["Other sessions"].exists, "No plan from the iPhone:\n\(app.debugDescription)")
         shot("phone-2-plan")
         for _ in 0..<4 where !free.isHittable { app.swipeUp(velocity: .slow) }
         free.tap()

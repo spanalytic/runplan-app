@@ -1,5 +1,6 @@
 import SwiftUI
 import Watch
+import WatchConnectivity
 import WatchKit
 
 /// The Apple Watch app. Swift only draws it: recording, coaching, the plan and the link to the iPhone
@@ -14,12 +15,34 @@ struct RunPlanWatchApp: App {
 }
 
 final class Delegate: NSObject, WKApplicationDelegate {
+    /// Held while the watch hands over a plan with the app out of sight: it stops the app once they're let go.
+    private var arriving: [WKRefreshBackgroundTask] = []
+    private var watching: [NSKeyValueObservation] = []
+
     func applicationDidFinishLaunching() {
         WatchApp.shared.onChange = { Model.shared.objectWillChange.send() }
         WatchApp.shared.start()
+        let link = WCSession.default
+        watching = [
+            link.observe(\.activationState) { _, _ in DispatchQueue.main.async { self.letGo() } },
+            link.observe(\.hasContentPending) { _, _ in DispatchQueue.main.async { self.letGo() } },
+        ]
     }
 
     func applicationDidBecomeActive() { WatchApp.shared.shown() }
+
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        for task in backgroundTasks {
+            if task is WKWatchConnectivityRefreshBackgroundTask { arriving.append(task) } else { task.setTaskCompletedWithSnapshot(false) }
+        }
+        letGo()
+    }
+
+    private func letGo() {
+        guard WCSession.default.activationState == .activated, !WCSession.default.hasContentPending else { return }
+        arriving.forEach { $0.setTaskCompletedWithSnapshot(false) }
+        arriving = []
+    }
 }
 
 /// Redraws the screens when the Kotlin side says something has changed.

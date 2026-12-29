@@ -27,7 +27,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: konan
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -46,6 +47,13 @@ jobs:
           xcodebuild build-for-testing -project RunPlan.xcodeproj -scheme RunPlanWatch -sdk watchsimulator \
             -destination 'generic/platform=watchOS Simulator' -derivedDataPath build-watch ARCHS=arm64 CODE_SIGN_IDENTITY=- \
             | grep -vE '^\s+(cd|export|/Applications|builtin-)' | tail -300
+
+      # now, so that a failed test doesn't cost the next run the download
+      - uses: actions/cache/save@v4
+        if: steps.konan.outputs.cache-hit != 'true'
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: A session on the smallest and the largest watch
         run: |
@@ -81,7 +89,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: konan
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -98,6 +107,13 @@ jobs:
           xcodebuild build-for-testing -project RunPlan.xcodeproj -scheme RunPlanWatch -sdk watchsimulator \
             -destination 'generic/platform=watchOS Simulator' -derivedDataPath build-watch ARCHS=arm64 CODE_SIGN_IDENTITY=- | tail -5
 
+      # now, so that a failed test doesn't cost the next run the download
+      - uses: actions/cache/save@v4
+        if: steps.konan.outputs.cache-hit != 'true'
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
       - name: A run on a watch paired with an iPhone
         run: |
           # a pair the Mac already has
@@ -112,11 +128,13 @@ jobs:
           python3 ios/UITests/make_save.py "$D"
           xcrun simctl launch "$PHONE" "$PHONE_APP"; sleep 15
           xcrun simctl location "$WATCH" start --speed=3.1 --interval=1 $ROUTE
-          ios/WatchUITests/test.sh testWithPhone; OK=$?
+          OK=0; ios/WatchUITests/test.sh testWithPhone || OK=$?
+          xcrun simctl list pairs | grep -A2 "$PAIR"
+          for D1 in "$PHONE" "$WATCH"; do xcrun simctl spawn "$D1" log show --last 10m --style compact --predicate 'eventMessage CONTAINS "RunPlan link"' | cut -c1-250; done
           xcrun simctl io "$PHONE" screenshot "$SHOTS/iphone.png"
           python3 -c "
           import json, sys
-          s = json.load(open(sys.argv[1])); print('from the watch:', s.get('watchRuns')); print(json.dumps(s['runs'][0])[:900])" "$D/state.json"
+          s = json.load(open(sys.argv[1])); print('from the watch:', s.get('watchRuns')); print(json.dumps(s['runs'][0])[:900])" "$D/state.json" || OK=1
           exit $OK
 
       - uses: actions/upload-artifact@v4

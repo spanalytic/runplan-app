@@ -18,6 +18,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.launch
 import platform.Foundation.NSData
 import platform.Foundation.NSError
+import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.dataWithContentsOfURL
@@ -67,7 +68,8 @@ internal class IosWatch(private val store: Store) : NSObject(), WCSessionDelegat
             !session.watchAppInstalled -> WatchStatus.NOT_INSTALLED
             else -> WatchStatus.READY
         }
-        if (AppleWatch.status != WatchStatus.READY) return
+        // not only when the watch app shows as installed: that can lag behind the truth
+        if (!session.paired) return
         val s = store.state.value
         val plan = WatchPlan.of(
             store.plan.value, s.done, Day.today().epochDay,
@@ -75,6 +77,7 @@ internal class IosWatch(private val store: Store) : NSObject(), WCSessionDelegat
         ).encode()
         if (!again && sent?.contentEquals(plan) == true) return
         if (session.updateApplicationContext(mapOf(AppleLink.PLAN to plan.toNSData()), null)) sent = plan
+        NSLog("RunPlan link: plan sent ${sent === plan}, watch app installed ${session.watchAppInstalled}, in reach ${session.reachable}")
     }
 
     private fun onMain(action: () -> Unit) { RunPlan.scope.launch { action() } }
@@ -91,6 +94,7 @@ internal class IosWatch(private val store: Store) : NSObject(), WCSessionDelegat
     /** A finished run. Not on the main thread, and the file goes as soon as this returns. */
     override fun session(session: WCSession, didReceiveFile: WCSessionFile) {
         val run = NSData.dataWithContentsOfURL(didReceiveFile.fileURL)?.let { WatchRun.decode(it.toByteArray()) } ?: return
+        NSLog("RunPlan link: run ${run.id} arrived")
         store.addWatchRun(run)
         // the plan that goes back lists the runs saved, so the watch can let them go
         onMain { sendPlan(again = true) }

@@ -7,6 +7,7 @@ import dev.runplan.core.WatchPlan
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSData
 import platform.Foundation.NSError
+import platform.Foundation.NSLog
 import platform.Foundation.NSURL
 import platform.WatchConnectivity.WCSession
 import platform.WatchConnectivity.WCSessionActivationState
@@ -32,7 +33,7 @@ internal class PhoneLink(private val store: WatchStore, private val changed: () 
 
     /** Hand over finished runs, and ask for the latest plan if the iPhone is about. */
     fun sync() {
-        if (session.activationState != WCSessionActivationStateActivated) return
+        if (session.activationState != WCSessionActivationStateActivated) return session.activateSession()
         val going = session.outstandingFileTransfers.mapNotNull { (it as? WCSessionFileTransfer)?.file?.metadata?.get(AppleLink.ID) as? String }.toSet()
         for (id in store.waiting - going) session.transferFile(NSURL.fileURLWithPath(store.runFile(id)), mapOf(AppleLink.ID to id))
         if (session.reachable) session.sendMessage(mapOf(AppleLink.HELLO to true), replyHandler = null, errorHandler = null)
@@ -40,6 +41,7 @@ internal class PhoneLink(private val store: WatchStore, private val changed: () 
 
     private fun take(context: Map<Any?, *>) {
         val plan = (context[AppleLink.PLAN] as? NSData)?.let { WatchPlan.decode(it.toByteArray()) } ?: return
+        NSLog("RunPlan link: plan arrived, ${plan.sessions.size} sessions")
         onMain {
             if (plan == store.plan) return@onMain
             store.savePlan(plan)
@@ -50,6 +52,7 @@ internal class PhoneLink(private val store: WatchStore, private val changed: () 
     private fun onMain(action: () -> Unit) = dispatch_async(dispatch_get_main_queue()) { action() }
 
     override fun session(session: WCSession, activationDidCompleteWithState: WCSessionActivationState, error: NSError?) {
+        NSLog("RunPlan link: opened $activationDidCompleteWithState, in reach ${session.reachable}, error ${error?.code}")
         take(session.receivedApplicationContext)
         onMain { sync() }
     }
