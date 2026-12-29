@@ -69,6 +69,7 @@ jobs:
             xcrun simctl privacy "$WATCH" grant location "$WATCH_APP" || true
             python3 ios/WatchUITests/make_plan.py "$(xcrun simctl get_app_container "$WATCH" "$WATCH_APP" data)/Library/Application Support"
             xcrun simctl location "$WATCH" start --speed=3.1 --interval=1 $ROUTE
+            (sleep 75; xcrun simctl spawn "$WATCH" launchctl list | grep UIKitApplication) &
             TEST_RUNNER_SIZE="$([ "$T" = "$SMALL" ] && echo small || echo large)-" ios/WatchUITests/test.sh testSession || ok=1
             D="$(xcrun simctl get_app_container "$WATCH" "$WATCH_APP" data)/Library/Application Support"
             ls -lR "$D"; cp "$D"/runs/*.run "$SHOTS/" || true

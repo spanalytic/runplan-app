@@ -54,18 +54,28 @@ final class RunPlanWatchUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Past the questions the first run brings up, to a GPS fix.
+    /// Past the questions the first run brings up, to a GPS fix. The question about Health belongs to another
+    /// app, so where its buttons can't be found it is answered by where they are, and closed as a last resort:
+    /// a run is recorded without Health too.
     private func ready() {
-        for _ in 0..<12 {
+        let owners = [app] + ["com.apple.Carousel", "com.apple.HealthPrivacyService", "com.apple.NanoHealthPrivacy"].map { XCUIApplication(bundleIdentifier: $0) }
+        let answers = ["Allow While Using App", "Review", "Turn On All", "All Requested Data", "Next", "Allow", "Done"]
+        for i in 0..<12 {
             if app.staticTexts["Ready"].waitForExistence(timeout: 5) { shot("3-ready"); return }
-            shot("3-asked")
-            let answers = ["Allow While Using App", "Turn On All", "Allow All", "Allow", "Done", "Next"]
-            for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.Carousel"), XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService")] {
-                if let b = answers.map({ owner.buttons[$0] }).first(where: { $0.exists }) { b.tap(); break }
+            shot("3-asked-\(i)")
+            if i < 3 { print("On screen, \(i):\n\(owners[1].debugDescription)") }
+            if let b = owners.lazy.flatMap({ o in answers.lazy.map { o.buttons[$0].firstMatch } }).first(where: { $0.exists && $0.isHittable }) {
+                print("Answered with \(b.label)"); b.tap()
+            } else if i < 8 {
+                app.swipeUp(); sleep(1); point(0.5, 0.85).tap()
+            } else {
+                point(0.1, 0.1).tap()
             }
         }
         XCTFail("Never got a GPS fix:\n\(app.debugDescription)")
     }
+
+    private func point(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
 
     private func finish(_ name: String) {
         tap("Pause"); see("Paused"); shot("\(name)-10-paused")

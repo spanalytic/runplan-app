@@ -33,8 +33,6 @@ struct HomePage: View {
             }
             .padding(.horizontal, 4)
         }
-        .navigationTitle("RunPlan")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder private var top: some View {
