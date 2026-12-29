@@ -4,7 +4,7 @@ name: iPhone app
 # moving location. The pictures it takes are kept with the run.
 on:
   push:
-    paths: ["core/**", "shared/**", "ios/**", "gradle/**", "*.gradle.kts", ".github/workflows/ios.yml"]
+    paths: ["core/**", "shared/**", "ios/**", "!ios/WatchUITests/**", "gradle/**", "*.gradle.kts", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
