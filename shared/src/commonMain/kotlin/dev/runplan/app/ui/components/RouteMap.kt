@@ -11,9 +11,12 @@ import dev.runplan.core.Paces
 import dev.runplan.core.TrackPoint
 import dev.runplan.core.Zone
 
-/** Interactive map of a run, the route coloured by the training zone of your pace. */
+/**
+ * Interactive map of a run, the route coloured by the training zone of your pace. [covered] is how much
+ * of its bottom has something over it: the iPhone keeps the route and Apple's name clear of that.
+ */
 @Composable
-expect fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier = Modifier, height: Dp = 280.dp)
+expect fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier = Modifier, height: Dp = 280.dp, covered: Dp = 0.dp)
 
 /** The colour of each point: the training zone of the pace there. */
 internal fun paceColours(points: List<TrackPoint>, paces: Paces?): List<Color> = points.map { p ->

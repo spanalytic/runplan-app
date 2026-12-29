@@ -93,14 +93,17 @@ jobs:
           python3 ios/UITests/make_save.py "$DATA/Library/Application Support"
           ios/UITests/test.sh testPages
 
+      - name: Sharing, Strava and backups
+        if: always()
+        run: ios/UITests/test.sh testFiles
+
       - name: A run, with a moving location
         if: always()
         run: |
           xcrun simctl location "$DEVICE" start --speed=3.1 --interval=1 51.5036,-0.1528 51.5085,-0.1560 51.5127,-0.1592 51.5118,-0.1690 51.5112,-0.1760 51.5096,-0.1868
-          xcrun simctl spawn "$DEVICE" log stream --style compact --predicate 'process == "RunPlan" AND eventMessage BEGINSWITH "Said:"' > "$SHOTS/said.txt" &
-          LOG=$!
-          ios/UITests/test.sh testRecording; OK=$?
-          kill $LOG
+          START=$(date '+%Y-%m-%d %H:%M:%S')
+          OK=0; ios/UITests/test.sh testRecording || OK=$?
+          xcrun simctl spawn "$DEVICE" log show --start "$START" --style compact --predicate 'process == "RunPlan" AND eventMessage BEGINSWITH "Voice."' > "$SHOTS/said.txt"
           cat "$SHOTS/said.txt"
           DATA=$(xcrun simctl get_app_container "$DEVICE" "$APP" data)
           cp "$DATA/Library/Application Support/state.json" "$SHOTS/state-after.json" || true

@@ -27,12 +27,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.runplan.app.RunPlan
@@ -56,8 +60,10 @@ fun MapScreen(id: String, onBack: () -> Unit) {
     val track by produceState(emptyList<TrackPoint>(), id) {
         value = withContext(Dispatchers.IO) { RunPlan.store.readTrack(id) }
     }
+    var covered by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Paper)) {
-        if (track.size >= 2) RouteMap(track, plan?.paces, height = maxHeight)
+        if (track.size >= 2) RouteMap(track, plan?.paces, height = maxHeight, covered = covered)
         FilledIconButton(
             onClick = onBack,
             modifier = Modifier.statusBarsPadding().padding(12.dp),
@@ -66,7 +72,7 @@ fun MapScreen(id: String, onBack: () -> Unit) {
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
         if (r != null) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.White)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { covered = with(density) { it.height.toDp() } }.background(Color.White)
                     .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
             ) {
                 RunNumbers(r)

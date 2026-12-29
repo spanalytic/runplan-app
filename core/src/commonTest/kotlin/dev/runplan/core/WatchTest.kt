@@ -66,6 +66,17 @@ class WatchTest {
         assertEquals(sent.sessions.size - 1, odd!!.sessions.size)
     }
 
+    @Test fun oneMinuteLeftIsSaidEvenJustAfterAPause() {
+        val today = day("2026-12-29")
+        val hard = CustomWorkout(warmup = Amount.minutes(10), reps = 2, work = Amount.minutes(3)).toWorkout(today)
+        val s = Sim(WatchSession(null, today, "Hard", "", RunStep.flatten(hard, plan.paces)))
+        s.events += s.rec.start(); s.go(35)
+        s.events += s.rec.skip(); s.go(115)
+        s.rec.pause(); s.go(5); s.rec.resume(); s.go(9)
+        s.events += s.rec.skip()
+        assertEquals(1, s.cues.count { it.speech() == "One minute left." })
+    }
+
     /** A made-up run: a steady 3 m/s north, on a clock that starts anywhere. */
     private inner class Sim(session: WatchSession, var speed: Double = 3.0) {
         var now = 5_000_000L

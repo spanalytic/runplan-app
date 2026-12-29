@@ -117,7 +117,7 @@ private class RouteOverlay(private val geo: List<GeoPoint>, private val colours:
  * Interactive map of a run on OpenStreetMap tiles.
  */
 @Composable
-actual fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier, height: Dp) {
+actual fun RouteMap(points: List<TrackPoint>, paces: Paces?, modifier: Modifier, height: Dp, covered: Dp) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val map = remember {

@@ -1,8 +1,8 @@
 import XCTest
 
 /// Drives the app as a person would, saving a picture of each page into $SHOTS. Run by
-/// .github/workflows/ios.yml, in this order: testSetup on a fresh install, testPages with a made-up
-/// save (make_save.py), then testRecording while the simulator is given a moving location.
+/// .github/workflows/ios.yml, in this order: testSetup on a fresh install, testPages and
+/// testFiles with a made-up save (make_save.py), then testRecording while the simulator is given a moving location.
 final class RunPlanUITests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -34,19 +34,54 @@ final class RunPlanUITests: XCTestCase {
         app.launch()
         see("Settings")
         pictures("plan")
+        tap("Details"); pictures("session"); tap("Back")
+        tap("Race day plan"); pictures("race", 2); tap("Back")
         tap("Runs"); sleep(15); pictures("runs")   // the maps load the first time
-        tap("Progress"); pictures("progress", 3)
-        tap("Settings"); pictures("settings", 2)
-        tap("Runs"); sleep(1)
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
-        let intervals = any("Tempo intervals")
-        intervals.tap(); sleep(8)
-        pictures("summary", 3)
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); sleep(8)
+        tap("Progress"); pictures("progress", 5)
+        tap("Settings"); pictures("settings", 3)
+        openRun()
+        pictures("summary", 4)
+        openRun()
+        tap("Map of your run"); sleep(8)
         shot("map")
         app.pinch(withScale: 3, velocity: 2); sleep(4)
         shot("map-closer")
+    }
+
+    /// What only the iPhone does its own way: sharing, the way to Strava, and backups through the Files page.
+    func testFiles() {
+        continueAfterFailure = true
+        openRun()
+        tap("More options"); tap("Export"); tap("Export all"); sleep(10)
+        shot("export")
+
+        openRun()
+        tap("More options"); tap("Upload to Strava"); see("Saved for Strava")
+        shot("strava-1")
+        tap("Open Strava"); sleep(12)
+        shot("strava-2")
+
+        openSettings()
+        find("Back up my plan and runs").tap()
+        let save = app.buttons["Save"]   // the Files page is slow to come the first time
+        XCTAssertTrue(save.waitForExistence(timeout: 40)); sleep(2)
+        shot("backup-1")
+        save.tap(); sleep(3)
+        shot("backup-2")
+
+        openSettings()
+        find("Restore a backup").tap()
+        _ = app.buttons["Browse"].waitForExistence(timeout: 40)
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'runplan-backup'")).firstMatch
+        for place in ["Browse", "Browse", "On My iPhone", "RunPlan"] where !file.exists {
+            let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", place, place + ",")).firstMatch
+            if e.waitForExistence(timeout: 4) { e.tap(); sleep(3) }
+        }
+        shot("restore-1")
+        if file.exists { file.tap(); sleep(3) } else { print(app.debugDescription) }
+        shot("restore-2")
+        tap("Restore"); sleep(4)
+        shot("restore-3")
     }
 
     /// A built workout, with its warm-up skipped: two hard runs with the phone locked part of the time.
@@ -95,6 +130,25 @@ final class RunPlanUITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Starts the app afresh, which also closes whatever was open, and opens a run.
+    private func openRun() {
+        app.terminate(); app.launch()
+        tap("Runs"); sleep(2)
+        tap("Tempo intervals"); sleep(8)
+    }
+
+    private func openSettings() {
+        app.terminate(); app.launch()
+        tap("Settings"); sleep(1)
+    }
+
+    /// Scrolls down to it.
+    private func find(_ label: String) -> XCUIElement {
+        let e = any(label, wait: 2)
+        for _ in 0..<8 where !(e.exists && e.isHittable && e.frame.maxY < app.frame.height * 0.85) { app.swipeUp(velocity: .slow); sleep(1) }
+        return e
+    }
 
     /// Anything on the page that says exactly this, or is named this for people who can't see it.
     private func any(_ label: String, wait: TimeInterval = 15) -> XCUIElement {

@@ -48,6 +48,7 @@ import platform.UIKit.UIImagePNGRepresentation
 import platform.UIKit.UITraitCollection
 import platform.UIKit.UIUserInterfaceStyle
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 /** Greyed Apple map, without shops and sights, so the route's colours carry the information. */
 internal fun mutedMap() = MKStandardMapConfiguration(emphasisStyle = MKStandardMapEmphasisStyleMuted)
@@ -95,8 +96,10 @@ actual object MapPictures {
             val track = withContext(Dispatchers.IO) { downsample(RunPlan.store.readTrack(r.id), 900) }
             if (track.size < 2) return@withLock null
             val map = withTimeoutOrNull(WAIT_MS) { snapshot(track, look) } ?: return@withLock null
+            // where the bottom gets covered, the same map again, ending above it: Apple's name, which has to stay in view, is in its corner
+            val clear = if (look.insetBottom <= 0) null else withTimeoutOrNull(WAIT_MS) { snapshot(track, look, short = true) } ?: return@withLock null
             val made = withContext(Dispatchers.Default) {
-                draw(r, track, map, look).also { p ->
+                draw(r, track, map, clear, look).also { p ->
                     Image.makeFromBitmap(p.asSkiaBitmap()).encodeToData(EncodedImageFormat.JPEG, 90)?.bytes?.toNSData()?.writeToFile(file, atomically = true)
                 }
             }
@@ -105,8 +108,8 @@ actual object MapPictures {
         }
     }
 
-    /** The map around the route, clear of the parts that will be covered. */
-    private suspend fun snapshot(track: List<TrackPoint>, look: MapLook): MKMapSnapshot? {
+    /** The map around the route, clear of the parts that will be covered. [short] leaves off the covered part at the bottom. */
+    private suspend fun snapshot(track: List<TrackPoint>, look: MapLook, short: Boolean = false): MKMapSnapshot? {
         val at = track.map { p -> MKMapPointForCoordinate(CLLocationCoordinate2DMake(p.bestLat, p.bestLon)).useContents { x to y } }
         val left = at.minOf { it.first }; val right = at.maxOf { it.first }
         val top = at.minOf { it.second }; val bottom = at.maxOf { it.second }
@@ -116,13 +119,16 @@ actual object MapPictures {
         val insetTop = look.insetTop / look.density.toDouble()
         val insetBottom = look.insetBottom / look.density.toDouble()
         val pad = 16.0
+        // bigger pictures have Apple's name in the bottom corner
+        val padBottom = if (w > 250) 30.0 else pad
         val freeW = (w - 2 * pad).coerceAtLeast(1.0)
-        val freeH = (h - insetTop - insetBottom - 2 * pad).coerceAtLeast(1.0)
+        val freeH = (h - insetTop - insetBottom - pad - padBottom).coerceAtLeast(1.0)
         // map units per point; a very short run still shows a few streets
         val scale = maxOf((right - left) / freeW, (bottom - top) / freeH, MKMapPointsPerMeterAtLatitude(track.first().bestLat) * 1.2)
+        val tall = if (short) h - insetBottom else h
         val options = MKMapSnapshotOptions().apply {
-            size = CGSizeMake(w, h)
-            mapRect = MKMapRectMake((left + right) / 2 - w / 2 * scale, (top + bottom) / 2 - (insetTop + pad + freeH / 2) * scale, w * scale, h * scale)
+            size = CGSizeMake(w, tall)
+            mapRect = MKMapRectMake((left + right) / 2 - w / 2 * scale, (top + bottom) / 2 - (insetTop + pad + freeH / 2) * scale, w * scale, tall * scale)
             preferredConfiguration = mutedMap()
             traitCollection = UITraitCollection.traitCollectionWithTraitsFromCollections(
                 listOf(
@@ -138,11 +144,15 @@ actual object MapPictures {
         }
     }
 
-    private fun draw(r: RunRecord, track: List<TrackPoint>, map: MKMapSnapshot, look: MapLook): ImageBitmap {
-        val under = Image.makeFromEncoded(UIImagePNGRepresentation(map.image)!!.toByteArray()).toComposeImageBitmap()
+    private fun draw(r: RunRecord, track: List<TrackPoint>, map: MKMapSnapshot, clear: MKMapSnapshot?, look: MapLook): ImageBitmap {
         val out = ImageBitmap(look.widthPx, look.heightPx)
         val c = Canvas(out)
-        c.drawImageRect(under, IntOffset.Zero, IntSize(under.width, under.height), IntOffset.Zero, IntSize(out.width, out.height), Paint())
+        fun put(m: MKMapSnapshot, height: Int) {
+            val p = Image.makeFromEncoded(UIImagePNGRepresentation(m.image)!!.toByteArray()).toComposeImageBitmap()
+            c.drawImageRect(p, IntOffset.Zero, IntSize(p.width, p.height), IntOffset.Zero, IntSize(out.width, height), Paint())
+        }
+        put(map, out.height)
+        if (clear != null) put(clear, out.height - look.insetBottom.roundToInt())
         val xs = FloatArray(track.size)
         val ys = FloatArray(track.size)
         track.forEachIndexed { i, p ->
